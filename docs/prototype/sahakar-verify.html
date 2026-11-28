@@ -1,0 +1,656 @@
+<title>Sahakar Verify Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: ops console. Fixed left rail of modules, top bar for bank (tenant) + role, work area of tables and detail panels. */
+:root{
+  --bg:#f3f6f6; --surface:#ffffff; --sunk:#e9efef; --ink:#13242a; --muted:#5a6d73; --line:#d8e1e2;
+  --accent:#0d6466; --accent-2:#e3f1f0; --accent-ink:#ffffff;
+  --ok:#1d7148; --ok-bg:#e2f3ea; --warn:#9a6200; --warn-bg:#fbf0d9; --bad:#ad2a20; --bad-bg:#fbe5e2; --info:#2d5a9a; --info-bg:#e5edf8;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:6px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e171a; --surface:#152226; --sunk:#1b2b30; --ink:#e2ebed; --muted:#93a6ab; --line:#283a3f;
+  --accent:#4bb8b1; --accent-2:#1b3a3b; --accent-ink:#06201f;
+  --ok:#5cc792; --ok-bg:#163527; --warn:#e3ad48; --warn-bg:#3a2d12; --bad:#f07a6f; --bad-bg:#3d1d1a; --info:#8db4ec; --info-bg:#1c2b40; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e171a; --surface:#152226; --sunk:#1b2b30; --ink:#e2ebed; --muted:#93a6ab; --line:#283a3f;
+  --accent:#4bb8b1; --accent-2:#1b3a3b; --accent-ink:#06201f;
+  --ok:#5cc792; --ok-bg:#163527; --warn:#e3ad48; --warn-bg:#3a2d12; --bad:#f07a6f; --bad-bg:#3d1d1a; --info:#8db4ec; --info-bg:#1c2b40; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--mono);font-size:12.5px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line);
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding-block:10px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.01em;margin-right:auto}
+.brand i{width:22px;height:22px;border-radius:5px;background:var(--accent);display:inline-grid;place-items:center;color:var(--accent-ink);font-style:normal;font-size:12px}
+.top label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.top select{padding:5px 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);max-width:62vw}
+.demo{font-size:11px;text-transform:uppercase;letter-spacing:.08em;background:var(--warn-bg);color:var(--warn);padding:3px 8px;border-radius:99px;font-weight:600}
+
+.shell{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:calc(100vh - 60px)}
+nav.rail{border-right:1px solid var(--line);background:var(--surface);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.rail h6{margin:14px 8px 4px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.rail h6:first-child{margin-top:0}
+.rail a{display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:var(--r);color:var(--ink);text-decoration:none}
+.rail a:hover{background:var(--sunk)}
+.rail a.on{background:var(--accent-2);color:var(--accent);font-weight:600}
+.rail a .ct{font-size:11px;color:var(--muted)}
+main{padding-block:22px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));min-width:0}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+
+@media (max-width:760px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  nav.rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px 12px}
+  .rail h6{display:none}
+  .rail a{white-space:nowrap}
+}
+
+.ph{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px}
+.ph h1{margin:0;font-size:21px;font-weight:600;text-wrap:balance}
+.ph p{margin:3px 0 0;color:var(--muted);max-width:68ch}
+.crumb{font-size:12px;color:var(--muted);margin-bottom:2px}
+.crumb a{text-decoration:none}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.panel>header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}
+.panel>header h2{margin:0;font-size:14px;font-weight:600}
+.panel .bd{padding:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.grid2>*{min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.kpi b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--muted)}
+
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:500;text-decoration:none;color:var(--ink);white-space:nowrap}
+.btn:hover{background:var(--sunk)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.sm{padding:4px 9px;font-size:12.5px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;background:var(--sunk);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--sunk)}
+td.r,th.r{text-align:right}
+
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--sunk);color:var(--muted)}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)} .pill.info{background:var(--info-bg);color:var(--info)}
+
+dl.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 16px;margin:0}
+dl.kv dt{color:var(--muted);font-size:12.5px}
+dl.kv dd{margin:0;overflow-wrap:anywhere}
+
+.note{border:1px dashed var(--line);border-radius:var(--r);padding:10px 12px;color:var(--muted);font-size:12.5px;background:var(--bg)}
+.note b{color:var(--ink)}
+.block{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:var(--r);background:var(--warn-bg);color:var(--warn)}
+.block.bad{background:var(--bad-bg);color:var(--bad)}
+.block p{margin:0;color:var(--ink)}
+
+.bureaus{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.bcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
+.bcard h3{margin:0;font-size:15px}
+.bcard .logo{width:34px;height:34px;border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:12px;background:var(--sunk);color:var(--ink);font-family:var(--mono)}
+
+.steps{display:flex;flex-direction:column}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:14px 0;border-bottom:1px solid var(--line)}
+.step:last-child{border-bottom:0}
+.step .dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--sunk);color:var(--muted)}
+.step .dot.ok{background:var(--ok-bg);color:var(--ok)} .step .dot.warn{background:var(--warn-bg);color:var(--warn)}
+.step h3{margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.report{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.report .hd{display:flex;flex-wrap:wrap;gap:18px;align-items:center;padding:14px;background:var(--sunk)}
+.score{font-size:38px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.gauge{position:relative;height:8px;border-radius:99px;background:linear-gradient(90deg,var(--bad),var(--warn),var(--ok));width:200px;max-width:100%}
+.gauge i{position:absolute;top:-4px;width:3px;height:16px;background:var(--ink);border-radius:2px}
+.dpd{font-family:var(--mono);font-size:11.5px;letter-spacing:.02em;white-space:nowrap}
+.dpd span{display:inline-block;padding:0 2px;border-radius:2px}
+.dpd .late{background:var(--bad-bg);color:var(--bad)}
+
+form.f{display:flex;flex-direction:column;gap:12px}
+.fld{display:flex;flex-direction:column;gap:4px}
+.fld>label{font-size:12.5px;font-weight:500}
+.fld small{color:var(--muted);font-size:11.5px}
+.fld input,.fld select,.fld textarea{padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);width:100%}
+.fld .pw{display:flex;gap:6px}
+.stored{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--sunk)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg label{padding:6px 12px;cursor:pointer;font-size:13px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--accent);color:var(--accent-ink)}
+.chk{display:flex;gap:8px;align-items:flex-start}
+
+.scrim{position:fixed;inset:0;background:rgba(5,15,18,.45);z-index:20}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);z-index:21;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
+.drawer>header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.drawer>header h2{margin:0;font-size:16px}
+.drawer .dbody{padding:16px;overflow:auto;flex:1}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:var(--r);font-size:13px;max-width:calc(100% - 32px)}
+
+/* sitemap */
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.mod{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.mod h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
+.mod ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.mod li a{text-decoration:none;color:var(--ink)}
+.mod li a:hover{color:var(--accent)}
+.mod li.sub{padding-left:14px;color:var(--muted);font-size:13px}
+.mod li.sub::before{content:"└ ";color:var(--line)}
+.mod.off{opacity:.65;border-style:dashed}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.flow span{background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);padding:5px 9px;font-size:13px}
+.flow em{font-style:normal;color:var(--muted)}
+.flow span.g{background:var(--warn-bg);border-color:transparent;color:var(--warn);font-weight:600}
+
+/* architecture */
+.arch{display:grid;gap:10px;min-width:640px}
+.layer{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:stretch}
+.layer>b{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);align-self:center}
+.boxes{display:flex;gap:8px;flex-wrap:wrap}
+.box{flex:1;min-width:110px;border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;background:var(--surface);font-size:13px}
+.box small{display:block;color:var(--muted);font-size:11.5px}
+.box.k{border-color:var(--accent);background:var(--accent-2)}
+.box.x{border-style:dashed;background:transparent}
+ul.tight{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.tag{font-family:var(--mono);font-size:11px;padding:1px 5px;border-radius:3px;background:var(--sunk);color:var(--muted)}
+.tag.i{background:var(--warn-bg);color:var(--warn)}
+.tag.s{background:var(--ok-bg);color:var(--ok)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+
+<div class="top">
+  <div class="brand"><i>SV</i>Sahakar Verify <span class="demo">Demo · mock data</span></div>
+  <label for="tenantSel">Bank
+    <select id="tenantSel"></select>
+  </label>
+  <label for="roleSel">Signed in as
+    <select id="roleSel">
+      <option>Admin</option><option>Credit Officer</option><option>Field Agent</option><option>Auditor</option>
+    </select>
+  </label>
+  <button class="btn sm" id="resetBtn" type="button">Reset demo</button>
+</div>
+<div class="shell">
+  <nav class="rail" id="rail" aria-label="Main"></nav>
+  <main><div class="wrap" id="view"></div></main>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-modal="true" role="dialog">
+  <header><h2 id="dTitle"></h2><button class="btn sm" type="button" data-act="closeDrawer">Close</button></header>
+  <div class="dbody" id="dBody"></div>
+</aside>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+"use strict";
+const KEY='sahakar-verify-demo-v1';
+const BUREAUS=[
+  {id:'cibil',name:'TransUnion CIBIL',code:'TU'},
+  {id:'experian',name:'Experian India',code:'EX'},
+  {id:'equifax',name:'Equifax India',code:'EQ'},
+  {id:'crif',name:'CRIF High Mark',code:'CH'}
+];
+const PURPOSES=['New loan application','Review of existing loan','Guarantor assessment','Account monitoring'];
+const AGENTS=['Santosh More','Kavita Pawar','Ravi Naidu'];
+const ROLE_NAV={
+  'Admin':['dashboard','leads','applicants','cases','integrations','users','audit'],
+  'Credit Officer':['dashboard','leads','applicants','cases'],
+  'Field Agent':['cases'],
+  'Auditor':['dashboard','cases','audit']
+};
+const NAV=[
+  ['Workspace',[['dashboard','Dashboard']]],
+  ['CRM',[['leads','Leads'],['applicants','Applicants']]],
+  ['Verification',[['cases','Cases']]],
+  ['Bank admin',[['integrations','Credit bureaus'],['users','Users & roles'],['audit','Audit log']]],
+  ['Prototype docs',[['sitemap','Screens & navigation'],['architecture','Architecture note']]]
+];
+
+/* ---------- state ---------- */
+let S=load()||seed();
+function load(){try{const v=localStorage.getItem(KEY);return v?JSON.parse(v):null}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function seed(){
+  const tenants=[
+    {id:'sucb',name:'Sahyadri Urban Co-op Bank',type:'Urban co-op bank',city:'Pune'},
+    {id:'kdccb',name:'Krishna District Central Co-op Bank',type:'District central co-op bank',city:'Sangli'}
+  ];
+  const leads=[
+    ['sucb','L-1001','Ramesh Patil','98220 41783','Housing loan',2500000,'Branch walk-in','Converted','2026-11-18'],
+    ['sucb','L-1002','Sunita Jadhav','97654 11209','MSME term loan',1200000,'Field officer','Converted','2026-11-19'],
+    ['sucb','L-1003','Imran Shaikh','99701 55342','Vehicle loan',650000,'Website','Converted','2026-11-21'],
+    ['sucb','L-1004','Anjali Deshmukh','98500 77610','Gold loan',180000,'Branch walk-in','Converted','2026-11-23'],
+    ['sucb','L-1005','Vikas Kulkarni','90110 42876','Personal loan',300000,'Referral','Contacted','2026-11-25'],
+    ['sucb','L-1006','Neha Bhosale','93721 66014','Housing loan',3800000,'Website','New','2026-11-26'],
+    ['kdccb','L-5001','Prakash Naik','94220 31875','Kisan credit card',250000,'PACS referral','Converted','2026-11-20'],
+    ['kdccb','L-5002','Meena Gowda','96862 10477','Dairy term loan',450000,'PACS referral','New','2026-11-26']
+  ].map(r=>({tenant:r[0],id:r[1],name:r[2],mobile:r[3],product:r[4],amount:r[5],source:r[6],status:r[7],created:r[8]}));
+  const ap=(tenant,id,leadId,name,mobile,pan,dob,addr,consent)=>({tenant,id,leadId,name,mobile,pan,dob,addr,consent});
+  const cons=(at,ref)=>({status:'Captured',mode:'OTP on registered mobile',at,ref,scope:'All configured bureaus',validTill:'2027-05-24'});
+  const applicants=[
+    ap('sucb','A-2001','L-1001','Ramesh Patil','98220 41783','ABKPP4821K','1982-04-11','Flat 12, Kothrud, Pune 411038',cons('2026-11-18 11:42','CNS-7F21A')),
+    ap('sucb','A-2002','L-1002','Sunita Jadhav','97654 11209','BQRPJ7710M','1979-09-02','Shop 4, Hadapsar MIDC, Pune 411013',cons('2026-11-19 15:05','CNS-91C3D')),
+    ap('sucb','A-2003','L-1003','Imran Shaikh','99701 55342','CXZPS3052H','1990-01-27','Kondhwa Kh., Pune 411048',cons('2026-11-21 10:18','CNS-2B8E0')),
+    ap('sucb','A-2004','L-1004','Anjali Deshmukh','98500 77610','DMEPD6624Q','1995-06-14','Aundh Road, Pune 411007',null),
+    ap('kdccb','A-6001','L-5001','Prakash Naik','94220 31875','EFNPN1198R','1975-12-30','At post Miraj, Sangli 416410',cons('2026-11-20 12:30','CNS-44AA9'))
+  ];
+  const cs=(tenant,id,applicantId,product,amount,status,created,owner,kyc,fi,decision)=>({tenant,id,applicantId,product,amount,status,created,owner,kyc,fi,decision,pulls:[]});
+  const cases=[
+    cs('sucb','C-3001','A-2001','Housing loan',2500000,'Pending review','2026-11-18','Priya Joshi','Verified',{status:'Completed',agent:'Santosh More',date:'2026-11-22',remark:'Residence verified. Owner-occupied, neighbour confirmed 6 yrs stay.',geo:'18.5074° N, 73.8077° E'},null),
+    cs('sucb','C-3002','A-2002','MSME term loan',1200000,'Field visit','2026-11-19','Priya Joshi','Verified',{status:'Scheduled',agent:'Kavita Pawar',date:'2026-11-28',remark:'',geo:''},null),
+    cs('sucb','C-3003','A-2003','Vehicle loan',650000,'In progress','2026-11-21','Amit Shinde','Verified',{status:'Not started',agent:'',date:'',remark:'',geo:''},null),
+    cs('sucb','C-3004','A-2004','Gold loan',180000,'New','2026-11-23','Amit Shinde','Pending',{status:'Not started',agent:'',date:'',remark:'',geo:''},null),
+    cs('kdccb','C-7001','A-6001','Kisan credit card',250000,'In progress','2026-11-20','Sanjay Kadam','Verified',{status:'Not started',agent:'',date:'',remark:'',geo:''},null)
+  ];
+  const creds={
+    sucb:{
+      cibil:{env:'Production',memberId:'NB45120011',userId:'sucb_api_01',secrets:{password:'fp:7c1e',apiKey:'fp:a93d'},cert:'sucb_cibil_2026.pfx',purpose:PURPOSES[0],enabled:true,status:'Connected',lastTest:'2026-11-26 09:14',updatedBy:'Rahul Gokhale',updatedAt:'2026-11-10 16:20'},
+      crif:{env:'UAT',memberId:'CHM00981',userId:'sucb.uat',secrets:{password:'fp:3b0f',apiKey:'fp:e471'},cert:'',purpose:PURPOSES[0],enabled:true,status:'Connected',lastTest:'2026-11-24 17:02',updatedBy:'Rahul Gokhale',updatedAt:'2026-11-24 16:55'}
+    },
+    kdccb:{}
+  };
+  // pre-existing pull on C-3001
+  const st={tenants,leads,applicants,cases,creds,audit:[],tenant:'sucb',role:'Admin'};
+  const rep=mockReport('ABKPP4821K','cibil');
+  st.cases[0].pulls.push({bureau:'cibil',purpose:PURPOSES[0],at:'2026-11-18 12:05',by:'Priya Joshi',env:'Production',ref:'MOCK-TU-58A1C2',report:rep});
+  const a=(t,at,user,action,detail)=>st.audit.push({tenant:t,at,user,action,detail});
+  a('sucb','2026-11-10 16:20','Rahul Gokhale (Admin)','Bureau credentials saved','TransUnion CIBIL · Production · secrets stored in vault (fp:7c1e, fp:a93d)');
+  a('sucb','2026-11-18 11:42','Priya Joshi (Credit Officer)','Consent captured','A-2001 Ramesh Patil · OTP · CNS-7F21A');
+  a('sucb','2026-11-18 12:05','Priya Joshi (Credit Officer)','Bureau report pulled','C-3001 · TransUnion CIBIL · purpose: New loan application · MOCK-TU-58A1C2');
+  a('sucb','2026-11-22 17:40','Santosh More (Field Agent)','Field visit submitted','C-3001 · residence verified · geo 18.5074° N, 73.8077° E');
+  a('sucb','2026-11-24 16:55','Rahul Gokhale (Admin)','Bureau credentials saved','CRIF High Mark · UAT');
+  a('kdccb','2026-11-20 12:30','Sanjay Kadam (Credit Officer)','Consent captured','A-6001 Prakash Naik · OTP · CNS-44AA9');
+  return st;
+}
+const USERS={
+  sucb:[['Rahul Gokhale','Admin','Head office'],['Priya Joshi','Credit Officer','Kothrud branch'],['Amit Shinde','Credit Officer','Hadapsar branch'],['Santosh More','Field Agent','Pune zone'],['Kavita Pawar','Field Agent','Pune zone'],['Leena Apte','Auditor','Internal audit']],
+  kdccb:[['Vijay Mane','Admin','Head office'],['Sanjay Kadam','Credit Officer','Miraj branch'],['Ravi Naidu','Field Agent','Sangli zone']]
+};
+const ME={'Admin':0,'Credit Officer':1,'Field Agent':3,'Auditor':5};
+function me(){const list=USERS[S.tenant];const idx={'Admin':0,'Credit Officer':1,'Field Agent':S.tenant==='sucb'?3:2,'Auditor':S.tenant==='sucb'?5:0}[S.role];const u=list[idx]||list[0];return u[0]+' ('+S.role+')'}
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr=n=>'₹'+Number(n).toLocaleString('en-IN');
+const maskPan=p=>p?p.slice(0,2)+'•••••'+p.slice(7):'—';
+const maskTail=s=>s?'••••'+String(s).slice(-4):'—';
+const now=()=>{const d=new Date();const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())};
+const today=()=>now().slice(0,10);
+const hex=n=>Math.floor(Math.random()*16**n).toString(16).toUpperCase().padStart(n,'0');
+const T=()=>S.tenants.find(t=>t.id===S.tenant);
+const mine=k=>S[k].filter(x=>x.tenant===S.tenant);
+const bname=id=>(BUREAUS.find(b=>b.id===id)||{}).name;
+const tcreds=()=>S.creds[S.tenant]||(S.creds[S.tenant]={});
+const can=a=>({
+  pull:['Admin','Credit Officer'],decide:['Admin','Credit Officer'],edit:['Admin','Credit Officer'],
+  creds:['Admin'],fi:['Admin','Credit Officer','Field Agent'],fiSubmit:['Admin','Field Agent']
+}[a]||[]).includes(S.role);
+function audit(action,detail){S.audit.push({tenant:S.tenant,at:now(),user:me(),action,detail});save()}
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
+function pill(s){
+  const m={'New':'info','In progress':'info','Field visit':'warn','Pending review':'warn','Recommended approve':'ok','Referred':'warn','Declined':'bad',
+    'Converted':'ok','Contacted':'info','Connected':'ok','Failed':'bad','Not configured':'','Disabled':'','Verified':'ok','Pending':'warn',
+    'Captured':'ok','Missing':'bad','Completed':'ok','Scheduled':'warn','Not started':''};
+  return '<span class="pill '+(m[s]||'')+'">'+esc(s)+'</span>';
+}
+function rng(str){let h=2166136261>>>0;for(const c of str){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return()=>{h^=h<<13;h>>>=0;h^=h>>>17;h^=h<<5;h>>>=0;return(h%100000)/100000}}
+function mockReport(pan,bureau){
+  const r=rng(pan+bureau);const score=Math.min(890,Math.round(610+r()*260));
+  const types=['Housing loan','Credit card','Two-wheeler loan','Gold loan','Personal loan','Business loan','Consumer durable'];
+  const n=1+Math.floor(r()*4);const accts=[];let maxDpd=0,overdue=0,out=0;
+  for(let i=0;i<n;i++){
+    const sanc=Math.round((50000+r()*2500000)/1000)*1000;const o=Math.round(sanc*r()*.85/100)*100;
+    const hist=[];for(let m=0;m<12;m++){let v=0;if(score<720&&r()<.12)v=[30,60,30,90][Math.floor(r()*4)];hist.push(v);maxDpd=Math.max(maxDpd,v)}
+    const od=hist[11]>0?Math.round(o*.04):0;overdue+=od;out+=o;
+    accts.push({type:types[Math.floor(r()*types.length)],lender:['Scheduled bank','NBFC','Co-op bank','Private bank'][Math.floor(r()*4)],opened:(2015+Math.floor(r()*10))+'-'+String(1+Math.floor(r()*12)).padStart(2,'0'),sanc,out:o,od,hist,status:r()<.15?'Closed':'Active'});
+  }
+  return {score,accts,maxDpd,overdue,out,enq6:Math.floor(r()*5),wo:score<650&&r()<.4?1:0};
+}
+function band(s){return s>=750?['Low risk','ok']:s>=700?['Moderate','info']:s>=650?['Elevated','warn']:['High risk','bad']}
+
+/* ---------- drawer ---------- */
+function openDrawer(title,html){$('#dTitle').textContent=title;$('#dBody').innerHTML=html;$('#drawer').hidden=false;$('#scrim').hidden=false;const f=$('#dBody').querySelector('input,select,textarea,button');if(f)f.focus()}
+function closeDrawer(){$('#drawer').hidden=true;$('#scrim').hidden=true}
+
+/* ---------- shell ---------- */
+function renderShell(route){
+  $('#tenantSel').innerHTML=S.tenants.map(t=>'<option value="'+t.id+'"'+(t.id===S.tenant?' selected':'')+'>'+esc(t.name)+'</option>').join('');
+  $('#roleSel').value=S.role;
+  const allowed=ROLE_NAV[S.role];const base=route.split('-')[0];
+  const counts={leads:mine('leads').filter(l=>l.status!=='Converted').length,applicants:mine('applicants').length,cases:mine('cases').filter(c=>!['Recommended approve','Declined'].includes(c.status)).length};
+  $('#rail').innerHTML=NAV.map(([g,items])=>{
+    const vis=items.filter(([id])=>g==='Prototype docs'||allowed.includes(id));
+    if(!vis.length)return'';
+    return '<h6>'+g+'</h6>'+vis.map(([id,l])=>'<a href="#'+id+'" class="'+((base===id||(base==='case'&&id==='cases')||(base==='applicant'&&id==='applicants'))?'on':'')+'">'+l+(counts[id]!=null?'<span class="ct num">'+counts[id]+'</span>':'')+'</a>').join('');
+  }).join('');
+}
+function route(){
+  let r=(location.hash||'').slice(1)||'';
+  const allowed=ROLE_NAV[S.role].concat(['sitemap','architecture']);
+  const base=r.startsWith('case-')?'cases':r.startsWith('applicant-')?'applicants':r;
+  if(!r||!allowed.includes(base)){r=ROLE_NAV[S.role][0]}
+  renderShell(r);
+  const v=$('#view');
+  if(r.startsWith('case-'))v.innerHTML=viewCase(r.slice(5));
+  else if(r.startsWith('applicant-'))v.innerHTML=viewApplicant(r.slice(10));
+  else v.innerHTML=(VIEWS[r]||VIEWS.dashboard)();
+  window.scrollTo(0,0);
+}
+function head(title,sub,actions,crumb){return '<div class="ph"><div>'+(crumb?'<div class="crumb">'+crumb+'</div>':'')+'<h1>'+title+'</h1>'+(sub?'<p>'+sub+'</p>':'')+'</div>'+(actions?'<div class="row">'+actions+'</div>':'')+'</div>'}
+
+/* ---------- views ---------- */
+const VIEWS={
+dashboard(){
+  const cs=mine('cases');const c=tcreds();
+  const live=BUREAUS.filter(b=>c[b.id]&&c[b.id].enabled&&c[b.id].status==='Connected');
+  const pulls=cs.reduce((a,x)=>a+x.pulls.length,0);
+  const fiPending=cs.filter(x=>x.fi.status==='Scheduled').length;
+  const review=cs.filter(x=>x.status==='Pending review').length;
+  return head('Good afternoon, '+esc(me().split(' (')[0].split(' ')[0]),esc(T().name)+' · '+esc(T().type)+', '+esc(T().city))+
+  '<div class="kpis">'+
+    '<div class="kpi"><b>'+cs.filter(x=>!['Recommended approve','Declined'].includes(x.status)).length+'</b><span>Open verification cases</span></div>'+
+    '<div class="kpi"><b>'+review+'</b><span>Waiting for credit decision</span></div>'+
+    '<div class="kpi"><b>'+fiPending+'</b><span>Field visits scheduled</span></div>'+
+    '<div class="kpi"><b>'+pulls+'</b><span>Bureau pulls this month</span></div>'+
+  '</div>'+
+  (live.length?'':'<div class="block"><b>!</b><p>No credit bureau is connected for this bank yet. Bureau checks are blocked until an admin adds credentials. '+(can('creds')?'<a href="#integrations">Set up a bureau</a>':'Ask your bank admin.')+'</p></div>')+
+  '<div class="grid2">'+
+    '<section class="panel"><header><h2>Cases needing action</h2><a class="btn sm" href="#cases">All cases</a></header><div class="tbl-wrap"><table><thead><tr><th>Case</th><th>Applicant</th><th>Status</th></tr></thead><tbody>'+
+      cs.filter(x=>!['Recommended approve','Declined'].includes(x.status)).map(x=>{const a=S.applicants.find(p=>p.id===x.applicantId);return '<tr class="click" data-go="case-'+x.id+'"><td class="mono">'+x.id+'</td><td>'+esc(a.name)+'<div class="muted" style="font-size:12px">'+esc(x.product)+' · '+inr(x.amount)+'</div></td><td>'+pill(x.status)+'</td></tr>'}).join('')+
+    '</tbody></table></div></section>'+
+    '<section class="panel"><header><h2>Credit bureau connections</h2>'+(can('creds')?'<a class="btn sm" href="#integrations">Manage</a>':'')+'</header><div class="tbl-wrap"><table><tbody>'+
+      BUREAUS.map(b=>{const x=c[b.id];return '<tr><td>'+b.name+'</td><td>'+(x?esc(x.env):'<span class="muted">—</span>')+'</td><td class="r">'+pill(x?(x.enabled?x.status:'Disabled'):'Not configured')+'</td></tr>'}).join('')+
+    '</tbody></table></div></section>'+
+  '</div>';
+},
+leads(){
+  const ls=mine('leads');
+  return head('Leads','Enquiries captured at branches, by field officers, or from the website. Convert a lead to an applicant to start verification.',can('edit')?'<button class="btn pri" data-act="newLead" type="button">New lead</button>':'')+
+  '<section class="panel"><div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>Product</th><th class="r">Amount</th><th>Source</th><th>Created</th><th>Status</th><th></th></tr></thead><tbody>'+
+  ls.slice().reverse().map(l=>{const ap=S.applicants.find(a=>a.leadId===l.id);return '<tr><td class="mono">'+l.id+'</td><td>'+esc(l.name)+'</td><td class="num">'+esc(l.mobile)+'</td><td>'+esc(l.product)+'</td><td class="r num">'+inr(l.amount)+'</td><td>'+esc(l.source)+'</td><td class="num">'+l.created+'</td><td>'+pill(l.status)+'</td><td>'+
+    (l.status==='Converted'&&ap?'<a class="btn sm" href="#applicant-'+ap.id+'">Open '+ap.id+'</a>':(can('edit')?'<button class="btn sm" type="button" data-act="convert" data-id="'+l.id+'">Convert</button>':''))+'</td></tr>'}).join('')+
+  '</tbody></table></div></section>';
+},
+applicants(){
+  const as=mine('applicants');
+  return head('Applicants','People being verified. Consent must be on record before any bureau report can be pulled.')+
+  '<section class="panel"><div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>PAN</th><th>Mobile</th><th>Bureau consent</th><th>Cases</th></tr></thead><tbody>'+
+  as.slice().reverse().map(a=>'<tr class="click" data-go="applicant-'+a.id+'"><td class="mono">'+a.id+'</td><td>'+esc(a.name)+'</td><td class="mono">'+maskPan(a.pan)+'</td><td class="num">'+esc(a.mobile)+'</td><td>'+pill(a.consent?'Captured':'Missing')+'</td><td class="num">'+S.cases.filter(c=>c.applicantId===a.id).length+'</td></tr>').join('')+
+  '</tbody></table></div></section>';
+},
+cases(){
+  const cs=mine('cases');const fa=S.role==='Field Agent';
+  const list=fa?cs.filter(c=>c.fi.status!=='Not started'):cs;
+  return head(fa?'My field visits':'Verification cases',fa?'Visits assigned to field agents of this bank.':'One case per loan application. Each case runs KYC, a credit bureau check, field verification and a credit decision.')+
+  '<section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Case</th><th>Applicant</th><th>Product</th><th class="r">Amount</th><th>KYC</th><th>Bureau</th><th>Field visit</th><th>Status</th><th>Owner</th></tr></thead><tbody>'+
+  list.slice().reverse().map(c=>{const a=S.applicants.find(p=>p.id===c.applicantId);const p=c.pulls[c.pulls.length-1];
+    return '<tr class="click" data-go="case-'+c.id+'"><td class="mono">'+c.id+'</td><td>'+esc(a.name)+'</td><td>'+esc(c.product)+'</td><td class="r num">'+inr(c.amount)+'</td><td>'+pill(c.kyc)+'</td><td>'+(p?'<span class="num">'+p.report.score+'</span> <span class="muted" style="font-size:12px">'+BUREAUS.find(b=>b.id===p.bureau).code+'</span>':'<span class="muted">—</span>')+'</td><td>'+pill(c.fi.status)+'</td><td>'+pill(c.status)+'</td><td>'+esc(c.owner)+'</td></tr>'}).join('')+
+  (list.length?'':'<tr><td colspan="9" class="muted">No cases.</td></tr>')+
+  '</tbody></table></div></section>';
+},
+integrations(){
+  const c=tcreds();
+  return head('Credit bureaus','Each bank connects with its own bureau membership. Credentials entered here belong to <b>'+esc(T().name)+'</b> only and are never visible to other banks on the platform.','','Bank admin')+
+  '<div class="bureaus">'+BUREAUS.map(b=>{const x=c[b.id];const st=x?(x.enabled?x.status:'Disabled'):'Not configured';
+    return '<div class="bcard"><div class="row" style="justify-content:space-between"><div class="row"><span class="logo">'+b.code+'</span><h3>'+b.name+'</h3></div>'+pill(st)+'</div>'+
+    (x?'<dl class="kv"><dt>Environment</dt><dd>'+esc(x.env)+'</dd><dt>Member ID</dt><dd class="mono">'+maskTail(x.memberId)+'</dd><dt>API user</dt><dd class="mono">'+esc(x.userId)+'</dd><dt>Secrets</dt><dd class="mono">'+Object.values(x.secrets).map(esc).join(', ')+'</dd><dt>Last test</dt><dd class="num">'+esc(x.lastTest||'Never')+'</dd><dt>Updated</dt><dd>'+esc(x.updatedBy)+', <span class="num">'+esc(x.updatedAt)+'</span></dd></dl>'
+      :'<p class="muted" style="margin:0">Not connected. Add the API credentials from this bank\'s '+b.name+' membership onboarding kit.</p>')+
+    '<div class="row" style="margin-top:auto"><button class="btn '+(x?'':'pri')+' sm" type="button" data-act="cred" data-id="'+b.id+'">'+(x?'Edit':'Connect')+'</button>'+
+    (x?'<button class="btn sm" type="button" data-act="test" data-id="'+b.id+'">Test connection</button><button class="btn sm" type="button" data-act="toggle" data-id="'+b.id+'">'+(x.enabled?'Disable':'Enable')+'</button>':'')+'</div></div>'}).join('')+'</div>'+
+  '<div class="note"><b>How secrets are handled.</b> Passwords and API keys are write-only. After saving, the screen shows only a fingerprint, and nobody, including admins, can read them back. A changed secret is replaced, never edited. In the real build they go straight to a per-bank encrypted vault; in this demo nothing leaves your browser and no bureau is called.</div>';
+},
+users(){
+  const perms=[['View cases',1,1,1,1],['Create leads & applicants',1,1,0,0],['Capture consent',1,1,0,0],['Pull bureau report',1,1,0,0],['Submit field visit',1,0,1,0],['Record credit decision',1,1,0,0],['Manage bureau credentials',1,0,0,0],['View audit log',1,0,0,1]];
+  return head('Users & roles','Staff of '+esc(T().name)+'. Switch "Signed in as" in the top bar to see each role\'s view.','','Bank admin')+
+  '<div class="grid2"><section class="panel"><header><h2>Users</h2><button class="btn sm" type="button" data-act="todo">Invite user</button></header><div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Location</th></tr></thead><tbody>'+
+  USERS[S.tenant].map(u=>'<tr><td>'+esc(u[0])+'</td><td>'+esc(u[1])+'</td><td>'+esc(u[2])+'</td></tr>').join('')+'</tbody></table></div></section>'+
+  '<section class="panel"><header><h2>Permissions</h2></header><div class="tbl-wrap"><table><thead><tr><th></th><th>Admin</th><th>Credit officer</th><th>Field agent</th><th>Auditor</th></tr></thead><tbody>'+
+  perms.map(p=>'<tr><td>'+p[0]+'</td>'+p.slice(1).map(v=>'<td>'+(v?'<span style="color:var(--ok)">✓</span>':'<span class="muted">·</span>')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></section></div>';
+},
+audit(){
+  const rows=mine('audit').slice().reverse();
+  return head('Audit log','Append-only record of every sensitive action at '+esc(T().name)+'. Entries cannot be edited or deleted.','','Bank admin')+
+  '<section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Detail</th></tr></thead><tbody>'+
+  rows.map(r=>'<tr><td class="num" style="white-space:nowrap">'+esc(r.at)+'</td><td>'+esc(r.user)+'</td><td>'+esc(r.action)+'</td><td class="muted">'+esc(r.detail)+'</td></tr>').join('')+
+  (rows.length?'':'<tr><td colspan="4" class="muted">Nothing recorded yet.</td></tr>')+'</tbody></table></div></section>';
+},
+sitemap(){
+  const S1=[
+    ['S01','Sign in & bank selection','—','All','Log in with bank SSO / OTP; pick bank if user belongs to several'],
+    ['S02','Dashboard','#dashboard','Admin, Officer, Auditor','Open cases, pending decisions, visits, bureau health'],
+    ['S03','Leads list','#leads','Admin, Officer','Create lead, filter, convert to applicant'],
+    ['S04','New lead / convert (drawer)','—','Admin, Officer','Capture basic details; on convert add PAN, DOB'],
+    ['S05','Applicants list','#applicants','Admin, Officer','Search, see consent state'],
+    ['S06','Applicant detail','#applicant-…','Admin, Officer','Profile, consent, open case'],
+    ['S07','Consent capture (drawer)','—','Admin, Officer','Show consent text, send OTP, record consent'],
+    ['S08','Cases list','#cases','All','Filter by status, owner'],
+    ['S09','Case detail','#case-…','All (actions by role)','KYC, bureau pull, report, field visit, decision'],
+    ['S10','Bureau report view','inside S09','Admin, Officer, Auditor','Score, accounts, DPD grid, enquiries'],
+    ['S11','Field visit report (drawer)','inside S09','Field agent','Outcome, remarks, geo-tag, photos'],
+    ['S12','Credit bureaus','#integrations','Admin','Connect, edit, test, enable/disable per bureau'],
+    ['S13','Bureau credentials (drawer)','—','Admin','Environment, IDs, write-only secrets, certificate'],
+    ['S14','Users & roles','#users','Admin','Invite users, role matrix'],
+    ['S15','Audit log','#audit','Admin, Auditor','Search and export audit trail'],
+    ['P01','Platform console (not in demo)','—','Platform ops','Onboard banks, adapter health, usage & billing']
+  ];
+  return head('Screens & navigation','Navigation map, screen list and the two flows that matter for the demo. Links open the live screen.','','Prototype docs')+
+  '<section class="panel"><header><h2>Navigation map</h2><span class="muted" style="font-size:12px">Left rail = modules, drawers = sub-screens</span></header><div class="bd"><div class="map">'+
+    '<div class="mod"><h3>Workspace</h3><ul><li><a href="#dashboard">Dashboard</a></li></ul></div>'+
+    '<div class="mod"><h3>CRM</h3><ul><li><a href="#leads">Leads</a></li><li class="sub">New lead</li><li class="sub">Convert to applicant</li><li><a href="#applicants">Applicants</a></li><li class="sub">Applicant detail</li><li class="sub">Capture consent</li></ul></div>'+
+    '<div class="mod"><h3>Verification</h3><ul><li><a href="#cases">Cases</a></li><li class="sub">Case detail</li><li class="sub">KYC check</li><li class="sub">Bureau pull + report</li><li class="sub">Field visit</li><li class="sub">Credit decision</li></ul></div>'+
+    '<div class="mod"><h3>Bank admin</h3><ul><li><a href="#integrations">Credit bureaus</a></li><li class="sub">Credentials form</li><li class="sub">Test connection</li><li><a href="#users">Users & roles</a></li><li><a href="#audit">Audit log</a></li></ul></div>'+
+    '<div class="mod off"><h3>Phase 2</h3><ul><li>Account Aggregator statements</li><li>GST / ITR pull</li><li>Video KYC</li><li>Field agent mobile app</li><li>Platform console</li></ul></div>'+
+  '</div></div></section>'+
+  '<section class="panel"><header><h2>Key flows</h2></header><div class="bd" style="display:flex;flex-direction:column;gap:14px">'+
+    '<div><div class="muted" style="font-size:12px;margin-bottom:6px">Flow A · Loan verification (credit officer)</div><div class="flow"><span>Lead</span><em>→</em><span>Convert (PAN, DOB)</span><em>→</em><span>Applicant</span><em>→</em><span class="g">Consent (OTP)</span><em>→</em><span>Open case</span><em>→</em><span>KYC</span><em>→</em><span class="g">Bureau pull</span><em>→</em><span>Field visit</span><em>→</em><span>Decision</span></div></div>'+
+    '<div><div class="muted" style="font-size:12px;margin-bottom:6px">Flow B · Bureau setup (bank admin)</div><div class="flow"><span>Credit bureaus</span><em>→</em><span>Connect</span><em>→</em><span>Pick UAT / Production</span><em>→</em><span>Enter IDs + secrets</span><em>→</em><span class="g">Save to vault</span><em>→</em><span>Test connection</span><em>→</em><span>Enable</span></div></div>'+
+    '<div><div class="muted" style="font-size:12px;margin-bottom:6px">Flow C · Field visit (field agent)</div><div class="flow"><span>My field visits</span><em>→</em><span>Case</span><em>→</em><span>Submit report + geo-tag</span><em>→</em><span>Back to officer</span></div></div>'+
+    '<div class="note">Highlighted steps are hard gates: no bureau pull without consent on record, no pull without an enabled bureau for that bank.</div>'+
+  '</div></section>'+
+  '<section class="panel"><header><h2>Screen list</h2></header><div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Screen</th><th>Route</th><th>Roles</th><th>Key actions</th></tr></thead><tbody>'+
+  S1.map(r=>'<tr><td class="mono">'+r[0]+'</td><td>'+(r[2].startsWith('#')&&!r[2].includes('…')?'<a href="'+r[2]+'">'+r[1]+'</a>':r[1])+'</td><td class="mono">'+r[2]+'</td><td>'+r[3]+'</td><td class="muted">'+r[4]+'</td></tr>').join('')+
+  '</tbody></table></div></section>';
+},
+architecture(){
+  return head('Architecture note','How the real build would work behind these screens. Tags: <span class="tag s">S</span> known fact, <span class="tag i">I</span> my assumption, verify with the bureaus or the client.','','Prototype docs')+
+  '<section class="panel"><header><h2>Components</h2></header><div class="bd tbl-wrap"><div class="arch">'+
+    '<div class="layer"><b>Bank staff</b><div class="boxes"><div class="box">Web app<small>CRM, cases, admin</small></div><div class="box x">Field agent app<small>Phase 2</small></div></div></div>'+
+    '<div class="layer"><b>Edge</b><div class="boxes"><div class="box k">API gateway<small>Auth, tenant resolved from token, rate limits</small></div></div></div>'+
+    '<div class="layer"><b>Services</b><div class="boxes"><div class="box">CRM<small>Leads, applicants</small></div><div class="box">Case engine<small>Checks, workflow, decisions</small></div><div class="box k">Bureau service<small>Routes pulls to the bank\'s own adapter</small></div><div class="box">Consent ledger<small>Who agreed to what, when</small></div></div></div>'+
+    '<div class="layer"><b>Adapters</b><div class="boxes"><div class="box">CIBIL</div><div class="box">Experian</div><div class="box">Equifax</div><div class="box">CRIF High Mark</div></div></div>'+
+    '<div class="layer"><b>Data</b><div class="boxes"><div class="box">Postgres<small>Row-level security by bank_id</small></div><div class="box k">Secrets vault<small>Per-bank key, KMS/HSM</small></div><div class="box">Audit store<small>Append-only, hash-chained</small></div><div class="box">Object store<small>Reports, photos, encrypted</small></div></div></div>'+
+  '</div></div></section>'+
+  '<div class="grid2">'+
+  '<section class="panel"><header><h2>Credentials vault</h2></header><div class="bd"><ul class="tight">'+
+    '<li>Envelope encryption: each bank gets its own data key, wrapped by a KMS/HSM master key. One bank\'s key never decrypts another\'s secrets.</li>'+
+    '<li>Write-only API: the UI can set or replace a secret, never read it. Only the bureau adapter, at call time, gets the plaintext in memory.</li>'+
+    '<li>Rotation and expiry reminders; certificate expiry alerts. <span class="tag i">I</span></li>'+
+    '<li>Every save, test and enable/disable lands in the audit log with the user and a secret fingerprint, never the value.</li>'+
+  '</ul></div></section>'+
+  '<section class="panel"><header><h2>Bureau adapters</h2></header><div class="bd"><ul class="tight">'+
+    '<li>One interface: <span class="mono">pull(applicant, purpose, creds) → NormalisedReport + raw</span>. Each bureau has its own adapter for request format, auth and parsing.</li>'+
+    '<li>Raw response kept encrypted for audit; normalised view drives the screens and rules.</li>'+
+    '<li>Banks pull under their own membership, so the platform acts as the bank\'s technology provider, not as a bureau member. <span class="tag i">I</span> confirm with each bureau whether they allow this model and need provider registration.</li>'+
+    '<li>Exact credential fields, auth (password, API key, mTLS certificate, IP whitelisting) and formats come from each bureau\'s onboarding kit. The fields in this demo are generic placeholders. <span class="tag i">I</span></li>'+
+  '</ul></div></section>'+
+  '<section class="panel"><header><h2>Consent and DPDP</h2></header><div class="bd"><ul class="tight">'+
+    '<li>No pull without a consent record that names purpose, bureaus covered and validity. Enforced in the bureau service, not just the UI.</li>'+
+    '<li>DPDP Act 2023 needs notice, purpose limitation and erasure on request, subject to legal retention. <span class="tag s">S</span> Retention periods per bank policy and RBI rules. <span class="tag i">I</span></li>'+
+    '<li>Data stored in India. <span class="tag i">I</span> confirm client requirement.</li>'+
+  '</ul></div></section>'+
+  '<section class="panel"><header><h2>Audit and RBI</h2></header><div class="bd"><ul class="tight">'+
+    '<li>Append-only, hash-chained audit store; exportable for inspection and internal audit.</li>'+
+    '<li>Co-op banks using this are outsourcing a function, so RBI outsourcing expectations apply: contract, data access for RBI, BCP, vendor risk review. <span class="tag s">S</span> Exact clauses: check the current RBI directions for UCBs and rural co-op banks.</li>'+
+    '<li>Tenant isolation tested on every release: one bank\'s token must never return another bank\'s rows.</li>'+
+  '</ul></div></section>'+
+  '</div>'+
+  '<section class="panel"><header><h2>What this demo mocks</h2></header><div class="bd"><ul class="tight">'+
+    '<li>All bureau calls and reports are generated in the browser from the PAN. Scores look like bureau scores but mean nothing.</li>'+
+    '<li>"Vault" storage is simulated; secrets are reduced to a fingerprint and the value is discarded.</li>'+
+    '<li>OTP consent accepts any 6 digits. KYC status is preset.</li>'+
+    '<li>Data saves in your browser only. Use Reset demo to start over.</li>'+
+  '</ul></div></section>';
+}
+};
+
+function viewApplicant(id){
+  const a=S.applicants.find(x=>x.id===id&&x.tenant===S.tenant);if(!a)return head('Applicant not found','<a href="#applicants">Back to applicants</a>');
+  const cs=S.cases.filter(c=>c.applicantId===a.id);
+  return head(esc(a.name),'<span class="mono">'+a.id+'</span> · from lead <span class="mono">'+esc(a.leadId)+'</span>',
+    can('edit')?'<button class="btn pri" type="button" data-act="newCase" data-id="'+a.id+'">Open verification case</button>':'','<a href="#applicants">Applicants</a> /')+
+  '<div class="grid2"><section class="panel"><header><h2>Profile</h2></header><div class="bd"><dl class="kv"><dt>PAN</dt><dd class="mono">'+maskPan(a.pan)+'</dd><dt>Date of birth</dt><dd class="num">'+esc(a.dob)+'</dd><dt>Mobile</dt><dd class="num">'+esc(a.mobile)+'</dd><dt>Address</dt><dd>'+esc(a.addr)+'</dd></dl></div></section>'+
+  '<section class="panel"><header><h2>Credit bureau consent</h2>'+pill(a.consent?'Captured':'Missing')+'</header><div class="bd">'+
+   (a.consent?'<dl class="kv"><dt>Mode</dt><dd>'+esc(a.consent.mode)+'</dd><dt>Captured</dt><dd class="num">'+esc(a.consent.at)+'</dd><dt>Reference</dt><dd class="mono">'+esc(a.consent.ref)+'</dd><dt>Covers</dt><dd>'+esc(a.consent.scope)+'</dd><dt>Valid till</dt><dd class="num">'+esc(a.consent.validTill)+'</dd></dl>'
+   :'<p style="margin:0 0 10px">No consent on record. Bureau reports cannot be pulled for this applicant.</p>'+(can('edit')?'<button class="btn pri" type="button" data-act="consent" data-id="'+a.id+'">Capture consent</button>':''))+
+  '</div></section></div>'+
+  '<section class="panel"><header><h2>Cases</h2></header><div class="tbl-wrap"><table><thead><tr><th>Case</th><th>Product</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>'+
+  cs.map(c=>'<tr class="click" data-go="case-'+c.id+'"><td class="mono">'+c.id+'</td><td>'+esc(c.product)+'</td><td class="r num">'+inr(c.amount)+'</td><td>'+pill(c.status)+'</td></tr>').join('')+
+  (cs.length?'':'<tr><td colspan="4" class="muted">No cases yet.</td></tr>')+'</tbody></table></div></section>';
+}
+
+let pulling=null;
+function viewCase(id){
+  const c=S.cases.find(x=>x.id===id&&x.tenant===S.tenant);if(!c)return head('Case not found','<a href="#cases">Back to cases</a>');
+  const a=S.applicants.find(p=>p.id===c.applicantId);const cr=tcreds();
+  const usable=BUREAUS.filter(b=>cr[b.id]&&cr[b.id].enabled&&cr[b.id].status==='Connected');
+  const last=c.pulls[c.pulls.length-1];
+  let bureauBody='';
+  if(!a.consent) bureauBody='<div class="block bad"><b>✕</b><p>Consent missing. <a href="#applicant-'+a.id+'">Capture consent</a> on the applicant before pulling a report.</p></div>';
+  else if(!usable.length) bureauBody='<div class="block"><b>!</b><p>No bureau is connected for '+esc(T().name)+'. '+(can('creds')?'<a href="#integrations">Connect a bureau</a>.':'Ask your bank admin to connect one.')+'</p></div>';
+  else if(can('pull')) bureauBody='<div class="row" style="margin-bottom:10px"><select id="pullBureau" aria-label="Bureau" class="btn">'+usable.map(b=>'<option value="'+b.id+'">'+b.name+' · '+esc(cr[b.id].env)+'</option>').join('')+'</select><select id="pullPurpose" aria-label="Purpose" class="btn">'+PURPOSES.map(p=>'<option>'+p+'</option>').join('')+'</select><button class="btn pri" type="button" data-act="pull" data-id="'+c.id+'"'+(pulling?' disabled':'')+'>'+(pulling?'<span class="spin"></span> Requesting…':'Pull report')+'</button></div>';
+  if(last) bureauBody+=reportHtml(last);
+  else if(a.consent&&usable.length) bureauBody+='<p class="muted" style="margin:0">No report pulled yet.</p>';
+  const fi=c.fi;
+  let fiBody='<dl class="kv"><dt>Status</dt><dd>'+pill(fi.status)+'</dd>'+(fi.agent?'<dt>Agent</dt><dd>'+esc(fi.agent)+'</dd><dt>Visit date</dt><dd class="num">'+esc(fi.date)+'</dd>':'')+(fi.remark?'<dt>Report</dt><dd>'+esc(fi.remark)+'</dd><dt>Geo-tag</dt><dd class="mono">'+esc(fi.geo)+'</dd>':'')+'</dl>';
+  const fiAct=fi.status==='Not started'&&can('edit')?'<button class="btn sm" type="button" data-act="assign" data-id="'+c.id+'">Assign field agent</button>':fi.status==='Scheduled'&&can('fiSubmit')?'<button class="btn pri sm" type="button" data-act="fiSubmit" data-id="'+c.id+'">Submit visit report</button>':'';
+  const dec=c.decision;
+  const decBody=dec?'<dl class="kv"><dt>Outcome</dt><dd>'+pill(dec.outcome)+'</dd><dt>By</dt><dd>'+esc(dec.by)+'</dd><dt>When</dt><dd class="num">'+esc(dec.at)+'</dd><dt>Remarks</dt><dd>'+esc(dec.remark)+'</dd></dl>'
+    :can('decide')?'<form class="f" data-form="decide" data-id="'+c.id+'"><div class="fld"><label for="decOut">Outcome</label><select id="decOut" name="outcome"><option>Recommended approve</option><option>Referred</option><option>Declined</option></select></div><div class="fld"><label for="decRem">Remarks</label><textarea id="decRem" name="remark" rows="2" required placeholder="Basis for recommendation"></textarea></div>'+(!last||fi.status!=='Completed'?'<div class="note">'+(!last?'No bureau report yet. ':'')+(fi.status!=='Completed'?'Field visit not completed. ':'')+'You can still record a decision; it will be flagged in the audit log.</div>':'')+'<div><button class="btn pri" type="submit">Record decision</button></div></form>'
+    :'<p class="muted" style="margin:0">Pending credit officer.</p>';
+  const done=[c.kyc==='Verified',!!last,fi.status==='Completed',!!dec];
+  const dot=(ok,n)=>'<span class="dot '+(ok?'ok':'')+'">'+(ok?'✓':n)+'</span>';
+  return head(esc(a.name)+' · '+esc(c.product),'<span class="mono">'+c.id+'</span> · '+inr(c.amount)+' · owner '+esc(c.owner)+' · opened <span class="num">'+c.created+'</span>',pill(c.status),'<a href="#cases">Cases</a> /')+
+  '<section class="panel"><div class="bd steps">'+
+    '<div class="step">'+dot(done[0],1)+'<div><h3>KYC '+pill(c.kyc)+'</h3><dl class="kv"><dt>PAN</dt><dd class="mono">'+maskPan(a.pan)+' '+(c.kyc==='Verified'?'· name match 100%':'')+'</dd><dt>Applicant</dt><dd><a href="#applicant-'+a.id+'">'+a.id+'</a> · consent '+pill(a.consent?'Captured':'Missing')+'</dd></dl>'+(c.kyc!=='Verified'&&can('edit')?'<div style="margin-top:8px"><button class="btn sm" type="button" data-act="kyc" data-id="'+c.id+'">Run PAN check (mock)</button></div>':'')+'</div></div>'+
+    '<div class="step">'+dot(done[1],2)+'<div><h3>Credit bureau check</h3>'+bureauBody+'</div></div>'+
+    '<div class="step">'+dot(done[2],3)+'<div><h3>Field verification</h3>'+fiBody+(fiAct?'<div style="margin-top:8px">'+fiAct+'</div>':'')+'</div></div>'+
+    '<div class="step">'+dot(done[3],4)+'<div><h3>Credit decision</h3>'+decBody+'</div></div>'+
+  '</div></section>';
+}
+function reportHtml(p){
+  const r=p.report;const [bl,bc]=band(r.score);const pos=((r.score-300)/600*100).toFixed(1);
+  return '<div class="report"><div class="hd"><div><div class="muted" style="font-size:12px">'+bname(p.bureau)+' score</div><div class="score">'+r.score+'</div></div><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><div class="gauge"><i style="left:'+pos+'%"></i></div><div class="row" style="justify-content:space-between;font-size:11px" ><span class="muted">300</span>'+pill(bl)+'<span class="muted">900</span></div></div>'+
+  '<dl class="kv" style="margin-left:auto"><dt>Active accounts</dt><dd class="num">'+r.accts.filter(x=>x.status==='Active').length+'</dd><dt>Outstanding</dt><dd class="num">'+inr(r.out)+'</dd><dt>Overdue</dt><dd class="num" style="color:'+(r.overdue?'var(--bad)':'inherit')+'">'+inr(r.overdue)+'</dd><dt>Max DPD 12m</dt><dd class="num">'+r.maxDpd+'</dd><dt>Enquiries 6m</dt><dd class="num">'+r.enq6+'</dd><dt>Written-off</dt><dd>'+(r.wo?'<span style="color:var(--bad)">Yes</span>':'None')+'</dd></dl></div>'+
+  '<div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Lender type</th><th>Opened</th><th class="r">Sanctioned</th><th class="r">Outstanding</th><th>DPD, last 12 months (oldest → latest)</th><th>Status</th></tr></thead><tbody>'+
+  r.accts.map(x=>'<tr><td>'+x.type+'</td><td>'+x.lender+'</td><td class="num">'+x.opened+'</td><td class="r num">'+inr(x.sanc)+'</td><td class="r num">'+inr(x.out)+'</td><td><span class="dpd">'+x.hist.map(v=>'<span class="'+(v?'late':'')+'">'+String(v).padStart(3,'0')+'</span>').join(' ')+'</span></td><td>'+x.status+'</td></tr>').join('')+
+  '</tbody></table></div><div class="note" style="border:0;border-top:1px dashed var(--line);border-radius:0">Mock response · ref <span class="mono">'+esc(p.ref)+'</span> · '+esc(p.env)+' · purpose: '+esc(p.purpose)+' · pulled by '+esc(p.by)+' at <span class="num">'+esc(p.at)+'</span></div></div>';
+}
+
+/* ---------- drawers ---------- */
+function credForm(bid){
+  const b=BUREAUS.find(x=>x.id===bid);const x=tcreds()[bid]||{env:'UAT',memberId:'',userId:'',secrets:{},cert:'',purpose:PURPOSES[0],enabled:true};
+  const sec=(k,l,hint)=>'<div class="fld"><label for="f_'+k+'">'+l+'</label>'+(x.secrets[k]?'<div class="stored" id="st_'+k+'"><span class="mono">Stored · '+esc(x.secrets[k])+'</span><button class="btn sm" type="button" data-act="replace" data-id="'+k+'">Replace</button></div><input id="f_'+k+'" name="'+k+'" type="password" autocomplete="new-password" hidden>':'<div class="pw"><input id="f_'+k+'" name="'+k+'" type="password" autocomplete="new-password" required><button class="btn sm" type="button" data-act="peek" data-id="f_'+k+'">Show</button></div>')+'<small>'+hint+'</small></div>';
+  openDrawer((tcreds()[bid]?'Edit ':'Connect ')+b.name,
+  '<form class="f" data-form="cred" data-id="'+bid+'">'+
+  '<div class="note">For <b>'+esc(T().name)+'</b>. Field names are generic; the real form follows '+b.name+'\'s onboarding kit.</div>'+
+  '<div class="fld"><label>Environment</label><div class="seg"><label><input type="radio" name="env" value="UAT"'+(x.env==='UAT'?' checked':'')+'>UAT / test</label><label><input type="radio" name="env" value="Production"'+(x.env==='Production'?' checked':'')+'>Production</label></div></div>'+
+  '<div class="fld"><label for="f_member">Member / customer ID</label><input id="f_member" name="memberId" required value="'+esc(x.memberId)+'" placeholder="Issued by the bureau on membership"></div>'+
+  '<div class="fld"><label for="f_user">API user ID</label><input id="f_user" name="userId" required value="'+esc(x.userId)+'"></div>'+
+  sec('password','API password','Write-only. Stored encrypted; never shown again.')+
+  sec('apiKey','API key / client secret','Write-only.')+
+  '<div class="fld"><label for="f_cert">Client certificate (optional)</label><input id="f_cert" name="cert" type="file" accept=".pfx,.p12,.pem,.crt"><small>'+(x.cert?'Current: <span class="mono">'+esc(x.cert)+'</span>':'For bureaus that use mutual TLS.')+'</small></div>'+
+  '<div class="fld"><label for="f_purpose">Default enquiry purpose</label><select id="f_purpose" name="purpose">'+PURPOSES.map(p=>'<option'+(p===x.purpose?' selected':'')+'>'+p+'</option>').join('')+'</select></div>'+
+  '<label class="chk"><input type="checkbox" name="enabled"'+(x.enabled?' checked':'')+'> <span>Enabled for credit officers at this bank</span></label>'+
+  '<div class="row"><button class="btn pri" type="submit">Save to vault</button><button class="btn" type="button" data-act="closeDrawer">Cancel</button></div></form>');
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const go=e.target.closest('[data-go]');if(go&&!e.target.closest('a,button')){location.hash=go.dataset.go;return}
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const act=el.dataset.act,id=el.dataset.id;
+  if(act==='closeDrawer')return closeDrawer();
+  if(act==='todo')return toast('Not part of this demo.');
+  if(act==='newLead')return openDrawer('New lead','<form class="f" data-form="lead"><div class="fld"><label for="l_name">Full name</label><input id="l_name" name="name" required value="Rohit Sawant"></div><div class="fld"><label for="l_mob">Mobile</label><input id="l_mob" name="mobile" required value="98903 22451" inputmode="tel"></div><div class="fld"><label for="l_prod">Product</label><select id="l_prod" name="product"><option>Housing loan</option><option>MSME term loan</option><option>Vehicle loan</option><option>Gold loan</option><option>Personal loan</option><option>Kisan credit card</option></select></div><div class="fld"><label for="l_amt">Amount (₹)</label><input id="l_amt" name="amount" type="number" min="1000" required value="900000"></div><div class="fld"><label for="l_src">Source</label><select id="l_src" name="source"><option>Branch walk-in</option><option>Field officer</option><option>Website</option><option>Referral</option><option>PACS referral</option></select></div><div class="note">Sample values pre-filled for the demo.</div><div class="row"><button class="btn pri" type="submit">Save lead</button></div></form>');
+  if(act==='convert'){const l=S.leads.find(x=>x.id===id);return openDrawer('Convert '+l.name,'<form class="f" data-form="convert" data-id="'+id+'"><div class="fld"><label for="c_pan">PAN</label><input id="c_pan" name="pan" required pattern="[A-Z]{5}[0-9]{4}[A-Z]" value="FGHPS'+String(1000+Math.floor(Math.random()*8999))+'L" style="text-transform:uppercase"><small>Format AAAAA9999A</small></div><div class="fld"><label for="c_dob">Date of birth</label><input id="c_dob" name="dob" type="date" required value="1988-03-15"></div><div class="fld"><label for="c_addr">Address</label><input id="c_addr" name="addr" required value="Shivaji Nagar, Pune 411005"></div><div class="row"><button class="btn pri" type="submit">Create applicant</button></div></form>')}
+  if(act==='consent'){const a=S.applicants.find(x=>x.id===id);return openDrawer('Capture consent','<form class="f" data-form="consent" data-id="'+id+'"><div class="note" style="color:var(--ink)">I, <b>'+esc(a.name)+'</b>, authorise <b>'+esc(T().name)+'</b> to obtain my credit information from credit information companies for the purpose of assessing my loan application, and to retain it as required by law.</div><dl class="kv"><dt>Sent to</dt><dd class="num">'+esc(a.mobile)+'</dd><dt>Covers</dt><dd>All bureaus configured by the bank</dd><dt>Valid for</dt><dd>6 months</dd></dl><div class="fld"><label for="otp">OTP received by applicant</label><input id="otp" name="otp" required pattern="[0-9]{6}" inputmode="numeric" value="482915"><small>Demo accepts any 6 digits.</small></div><div class="row"><button class="btn pri" type="submit">Verify and record consent</button></div></form>')}
+  if(act==='newCase'){const a=S.applicants.find(x=>x.id===id);const l=S.leads.find(x=>x.id===a.leadId)||{product:'Personal loan',amount:300000};const n='C-'+(3000+Math.floor(Math.random()*900)+100);
+    S.cases.push({tenant:S.tenant,id:n,applicantId:id,product:l.product,amount:l.amount,status:'New',created:today(),owner:me().split(' (')[0],kyc:'Pending',fi:{status:'Not started',agent:'',date:'',remark:'',geo:''},decision:null,pulls:[]});
+    audit('Case opened',n+' · '+a.name);toast('Case '+n+' opened');location.hash='case-'+n;return}
+  if(act==='kyc'){const c=S.cases.find(x=>x.id===id);c.kyc='Verified';if(c.status==='New')c.status='In progress';audit('KYC verified (mock)',c.id+' · PAN check');save();toast('PAN verified (mock)');return route()}
+  if(act==='pull'){
+    const c=S.cases.find(x=>x.id===id);const a=S.applicants.find(p=>p.id===c.applicantId);const bid=$('#pullBureau').value;const purpose=$('#pullPurpose').value;const cr=tcreds()[bid];
+    pulling=id;route();
+    setTimeout(()=>{pulling=null;const ref='MOCK-'+BUREAUS.find(b=>b.id===bid).code+'-'+hex(6);
+      c.pulls.push({bureau:bid,purpose,at:now(),by:me().split(' (')[0],env:cr.env,ref,report:mockReport(a.pan,bid)});
+      if(c.status==='New')c.status='In progress';
+      audit('Bureau report pulled',c.id+' · '+bname(bid)+' ('+cr.env+') · purpose: '+purpose+' · consent '+a.consent.ref+' · '+ref);
+      toast('Report received from '+bname(bid)+' (mock)');if(location.hash==='#case-'+id)route()},1300);return}
+  if(act==='assign')return openDrawer('Assign field agent','<form class="f" data-form="assign" data-id="'+id+'"><div class="fld"><label for="a_ag">Agent</label><select id="a_ag" name="agent">'+USERS[S.tenant].filter(u=>u[1]==='Field Agent').map(u=>'<option>'+u[0]+'</option>').join('')+'</select></div><div class="fld"><label for="a_dt">Visit date</label><input id="a_dt" name="date" type="date" required value="2026-11-30"></div><div class="fld"><label for="a_ty">Visit type</label><select id="a_ty" name="type"><option>Residence</option><option>Business premises</option><option>Residence + business</option></select></div><div class="row"><button class="btn pri" type="submit">Assign</button></div></form>');
+  if(act==='fiSubmit')return openDrawer('Field visit report','<form class="f" data-form="fi" data-id="'+id+'"><div class="fld"><label for="fi_out">Outcome</label><select id="fi_out" name="outcome"><option>Positive</option><option>Negative</option><option>Refer to officer</option></select></div><div class="fld"><label for="fi_rem">Observations</label><textarea id="fi_rem" name="remark" rows="3" required>Business premises verified. Signboard, stock and 3 staff seen. Owner present.</textarea></div><div class="fld"><label for="fi_ph">Photos</label><input id="fi_ph" type="file" accept="image/*" multiple><small>Geo-tag and timestamp are captured automatically on the mobile app.</small></div><div class="row"><button class="btn pri" type="submit">Submit report</button></div></form>');
+  if(act==='cred')return credForm(id);
+  if(act==='replace'){$('#st_'+id).hidden=true;const i=$('#f_'+id);i.hidden=false;i.required=true;i.focus();return}
+  if(act==='peek'){const i=$('#'+id);i.type=i.type==='password'?'text':'password';el.textContent=i.type==='password'?'Show':'Hide';return}
+  if(act==='toggle'){const x=tcreds()[id];x.enabled=!x.enabled;audit('Bureau '+(x.enabled?'enabled':'disabled'),bname(id));toast(bname(id)+(x.enabled?' enabled':' disabled'));return route()}
+  if(act==='test'){const x=tcreds()[id];el.disabled=true;el.innerHTML='<span class="spin"></span> Testing…';
+    setTimeout(()=>{const ok=x.memberId&&x.userId&&x.secrets.password&&x.secrets.apiKey;x.status=ok?'Connected':'Failed';x.lastTest=now();
+      audit('Bureau connection test',bname(id)+' ('+x.env+') · '+(ok?'handshake OK, '+(250+Math.floor(Math.random()*300))+' ms (mock)':'failed: missing credentials'));
+      toast(ok?bname(id)+': connection OK (mock)':bname(id)+': test failed');route()},1100);return}
+});
+document.addEventListener('submit',e=>{
+  const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();
+  const d=Object.fromEntries(new FormData(f).entries());const id=f.dataset.id;const kind=f.dataset.form;
+  if(kind==='lead'){const n='L-'+(S.tenant==='sucb'?1000:5000+0)+(mine('leads').length+1+Math.floor(Math.random()*50));
+    S.leads.push({tenant:S.tenant,id:n,name:d.name,mobile:d.mobile,product:d.product,amount:+d.amount,source:d.source,status:'New',created:today()});audit('Lead created',n+' · '+d.name);toast('Lead '+n+' saved')}
+  if(kind==='convert'){const l=S.leads.find(x=>x.id===id);const n='A-'+(2000+S.applicants.length+1+Math.floor(Math.random()*90));
+    S.applicants.push({tenant:S.tenant,id:n,leadId:id,name:l.name,mobile:l.mobile,pan:d.pan.toUpperCase(),dob:d.dob,addr:d.addr,consent:null});l.status='Converted';
+    audit('Lead converted',id+' → '+n+' · PAN '+maskPan(d.pan.toUpperCase()));closeDrawer();toast('Applicant '+n+' created');location.hash='applicant-'+n;return}
+  if(kind==='consent'){const a=S.applicants.find(x=>x.id===id);const ref='CNS-'+hex(5);
+    a.consent={status:'Captured',mode:'OTP on registered mobile',at:now(),ref,scope:'All configured bureaus',validTill:'2027-05-27'};audit('Consent captured',a.id+' '+a.name+' · OTP · '+ref);toast('Consent recorded · '+ref)}
+  if(kind==='assign'){const c=S.cases.find(x=>x.id===id);c.fi={status:'Scheduled',agent:d.agent,date:d.date,type:d.type,remark:'',geo:''};c.status='Field visit';audit('Field visit assigned',c.id+' · '+d.agent+' · '+d.date);toast('Assigned to '+d.agent)}
+  if(kind==='fi'){const c=S.cases.find(x=>x.id===id);c.fi.status='Completed';c.fi.remark=d.outcome+'. '+d.remark;c.fi.geo='18.5'+Math.floor(Math.random()*900+100)+'° N, 73.8'+Math.floor(Math.random()*900+100)+'° E';c.status='Pending review';audit('Field visit submitted',c.id+' · '+d.outcome);toast('Visit report submitted')}
+  if(kind==='decide'){const c=S.cases.find(x=>x.id===id);const flags=[];if(!c.pulls.length)flags.push('no bureau report');if(c.fi.status!=='Completed')flags.push('field visit incomplete');
+    c.decision={outcome:d.outcome,remark:d.remark,by:me(),at:now()};c.status=d.outcome;audit('Credit decision',c.id+' · '+d.outcome+(flags.length?' · FLAG: '+flags.join(', '):''));toast('Decision recorded')}
+  if(kind==='cred'){
+    const c=tcreds();const prev=c[id]||{secrets:{}};const secrets=Object.assign({},prev.secrets);const changed=[];
+    ['password','apiKey'].forEach(k=>{if(d[k]){secrets[k]='fp:'+hex(4).toLowerCase();changed.push(k)}});
+    if(!secrets.password||!secrets.apiKey){toast('Enter the password and API key');return}
+    const certFile=f.querySelector('#f_cert').files[0];
+    c[id]={env:d.env,memberId:d.memberId.trim(),userId:d.userId.trim(),secrets,cert:certFile?certFile.name:(prev.cert||''),purpose:d.purpose,enabled:!!d.enabled,status:'Not tested',lastTest:'',updatedBy:me().split(' (')[0],updatedAt:now()};
+    audit('Bureau credentials saved',bname(id)+' · '+d.env+(changed.length?' · replaced: '+changed.join(', '):' · secrets unchanged'));
+    f.reset();toast('Saved. Secrets stored as fingerprints only.');
+  }
+  save();closeDrawer();route();
+});
+$('#scrim').addEventListener('click',closeDrawer);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)closeDrawer()});
+$('#tenantSel').addEventListener('change',e=>{S.tenant=e.target.value;save();toast('Switched to '+T().name+'. Data and credentials are separate per bank.');location.hash='';route()});
+$('#roleSel').addEventListener('change',e=>{S.role=e.target.value;save();location.hash='';route()});
+$('#resetBtn').addEventListener('click',()=>{S=seed();save();location.hash='';route();toast('Demo data reset')});
+window.addEventListener('hashchange',route);
+route();
+})();
+</script>
