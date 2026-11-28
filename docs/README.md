@@ -8,6 +8,7 @@
 | Architecture | [architecture/01-tech-stack.md](architecture/01-tech-stack.md) | Stack proposal and decisions to confirm |
 | Architecture | [architecture/02-architecture.md](architecture/02-architecture.md) | Context, modules, tenancy, security, consent, audit, adapters |
 | Architecture | [architecture/03-deployment-plan.md](architecture/03-deployment-plan.md) | Environments, network, keys, CI/CD, VAPT, DR/BCP, go-live |
+| Architecture | [architecture/04-verification-checks.md](architecture/04-verification-checks.md) | Field, desk and digital verification checks: roles, catalog, lifecycle, field app, email spoofing, DPDP (proposed) |
 | Compliance | [compliance/regulatory-control-matrix.md](compliance/regulatory-control-matrix.md) | RBI / DPDP / CICRA / UIDAI / CERT-In mapped to controls, with sources |
 | Integrations | [integrations/adapters.md](integrations/adapters.md) | Adapter contracts and what each vendor must provide |
 | Decisions | [adr/](adr/) | Architecture decision records |
