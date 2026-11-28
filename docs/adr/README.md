@@ -4,9 +4,10 @@ One file per decision, `NNNN-short-title.md`, with Context, Decision, Consequenc
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| 0001 | Backend: Java 21 + Spring Boot modular monolith | Proposed |
-| 0002 | Cloud: AWS Mumbai primary, Hyderabad DR, India-only by SCP | Proposed |
-| 0003 | Runtime: managed Kubernetes, Helm charts portable to bank DC | Proposed |
-| 0004 | Tenancy: pooled with Postgres RLS + per-tenant keys, silo option | Proposed |
-| 0005 | v1 does not store full Aadhaar numbers | Proposed |
+| [0001](0001-java-spring-modular-monolith.md) | Backend: Java 21 + Spring Boot modular monolith | Accepted |
+| [0002](0002-cloud-hosting.md) | Cloud hosting (AWS Mumbai + Hyderabad recommended) | On hold; code stays cloud-agnostic |
+| [0003](0003-kubernetes-runtime.md) | Runtime: Kubernetes + Helm; managed K8s later | Accepted |
+| [0004](0004-tenancy-rls.md) | Tenancy: pooled with Postgres RLS + per-tenant keys, silo option | Accepted as built |
+| [0005](0005-no-full-aadhaar.md) | v1 does not store full Aadhaar numbers | Accepted |
 | 0006 | Identity: self-hosted Keycloak, realm per bank, MFA mandatory | Proposed |
+| [0007](0007-first-bureau.md) | First real bureau: the pilot bank's own bureau; CIBIL stub meanwhile | Proposed |

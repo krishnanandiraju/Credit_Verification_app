@@ -1,0 +1,263 @@
+package com.cvp.app.checks;
+
+import com.cvp.app.applicant.ApplicantService;
+import com.cvp.app.audit.AuditService;
+import com.cvp.app.cases.CaseService;
+import com.cvp.app.consent.ConsentService;
+import com.cvp.app.providers.AdapterRegistry;
+import com.cvp.app.providers.CredentialVault;
+import com.cvp.app.providers.ProviderConfigService;
+import com.cvp.app.tenancy.TenantHolder;
+import com.cvp.app.web.BusinessRuleException;
+import com.cvp.app.web.NotFoundException;
+import com.cvp.core.adapter.AdapterResult;
+import com.cvp.core.adapter.ErrorClass;
+import com.cvp.core.adapter.ExternalCheckAdapter;
+import com.cvp.core.adapter.IdempotencyKey;
+import com.cvp.core.adapter.ProviderId;
+import com.cvp.core.adapter.RawPayload;
+import com.cvp.core.adapter.ResolvedCredentials;
+import com.cvp.core.consent.ConsentGate;
+import com.cvp.core.consent.ConsentPurpose;
+import com.cvp.core.crypto.FieldCipher;
+import com.cvp.core.crypto.Hashing;
+import com.cvp.core.port.Address;
+import com.cvp.core.port.BureauRequest;
+import com.cvp.core.port.KycRequest;
+import com.cvp.core.tenancy.DeploymentEnvironment;
+import com.cvp.core.tenancy.TenantContext;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Runs one check through every hard gate, then calls the adapter outside any DB transaction:
+ * <ol>
+ *   <li>tx1: lock check, enforce state, consent, provider enablement and environment rules; record attempt</li>
+ *   <li>vendor call with per-call credentials (wiped after)</li>
+ *   <li>tx2: store encrypted result + raw payload hash, audit, re-evaluate case</li>
+ * </ol>
+ * A bureau call whose outcome is unknown (timeout after send) is never auto-retried: a duplicate
+ * hard enquiry hurts the borrower's score.
+ */
+@Service
+public class CheckRunner {
+    private static final Logger log = LoggerFactory.getLogger(CheckRunner.class);
+
+    public record RunOutcome(UUID checkId, String status, String errorClass, String message) {}
+
+    private record Prepared(UUID checkId, UUID caseId, ProviderId provider, DeploymentEnvironment env, String credentialRef,
+                            Object request, IdempotencyKey key, UUID attemptId, BusinessRuleException denial) {}
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+    private final ConsentService consents;
+    private final ProviderConfigService providerConfigs;
+    private final AdapterRegistry adapters;
+    private final CredentialVault vault;
+    private final ApplicantService applicants;
+    private final CaseService cases;
+    private final AuditService audit;
+    private final FieldCipher cipher;
+    private final ObjectMapper json;
+    private final Clock clock;
+
+    public CheckRunner(JdbcTemplate jdbc, PlatformTransactionManager txm, ConsentService consents, ProviderConfigService providerConfigs,
+                       AdapterRegistry adapters, CredentialVault vault, ApplicantService applicants, CaseService cases,
+                       AuditService audit, FieldCipher cipher, ObjectMapper json, Clock clock) {
+        this.jdbc = jdbc;
+        this.tx = new TransactionTemplate(txm);
+        this.consents = consents;
+        this.providerConfigs = providerConfigs;
+        this.adapters = adapters;
+        this.vault = vault;
+        this.applicants = applicants;
+        this.cases = cases;
+        this.audit = audit;
+        this.cipher = cipher;
+        this.json = json;
+        this.clock = clock;
+    }
+
+    public RunOutcome run(UUID caseId, UUID checkId) {
+        TenantContext t = TenantHolder.require();
+        Prepared p = tx.execute(s -> prepare(t, caseId, checkId));
+        if (p.denial() != null) throw p.denial(); // audit of the refusal is already committed
+
+        @SuppressWarnings("unchecked")
+        ExternalCheckAdapter<Object, Object> adapter = (ExternalCheckAdapter<Object, Object>) adapters.find(p.provider()).orElseThrow();
+        long start = System.nanoTime();
+        AdapterResult<Object> result;
+        try (ResolvedCredentials creds = vault.resolve(t.tenantId(), p.provider(), p.env(), p.credentialRef())) {
+            result = adapter.execute(t, creds, p.request(), p.key());
+        } catch (BusinessRuleException e) {
+            result = new AdapterResult.Failure<>(ErrorClass.NOT_CONFIGURED, e.code(), e.getMessage(), RawPayload.empty());
+        } catch (RuntimeException e) {
+            log.warn("adapter error provider={} type={}", p.provider(), e.getClass().getName());
+            result = new AdapterResult.Failure<>(ErrorClass.VENDOR_DOWN, "CVP-EXCEPTION", "adapter error", RawPayload.empty());
+        }
+        int latencyMs = (int) ((System.nanoTime() - start) / 1_000_000);
+        AdapterResult<Object> r = result;
+        return tx.execute(s -> complete(p, r, latencyMs));
+    }
+
+    private Prepared prepare(TenantContext t, UUID caseId, UUID checkId) {
+        var rows = jdbc.queryForList("""
+                SELECT vc.kind, vc.provider, vc.purpose, vc.status, vc.attempts, k.applicant_id
+                FROM verification_check vc JOIN verification_case k ON k.id = vc.case_id
+                WHERE vc.id = ? AND vc.case_id = ? FOR UPDATE OF vc""", checkId, caseId);
+        if (rows.isEmpty()) throw new NotFoundException("check");
+        Map<String, Object> row = rows.getFirst();
+        ProviderId.Kind kind = ProviderId.Kind.valueOf((String) row.get("kind"));
+        ProviderId provider = ProviderId.valueOf((String) row.get("provider"));
+        ConsentPurpose purpose = ConsentPurpose.valueOf((String) row.get("purpose"));
+        String status = (String) row.get("status");
+        UUID applicantId = (UUID) row.get("applicant_id");
+        int attempts = ((Number) row.get("attempts")).intValue();
+
+        switch (status) {
+            case "PENDING", "FAILED_RETRYABLE" -> { }
+            case "OUTCOME_UNKNOWN" -> { return deny(checkId, provider, "OUTCOME_UNKNOWN",
+                    "previous attempt may have reached the vendor; reconcile before re-pulling"); }
+            case "SUCCEEDED", "FAILED_FINAL" -> throw new BusinessRuleException("CHECK_COMPLETED", "check already completed");
+            case "CANCELLED" -> throw new BusinessRuleException("CHECK_CANCELLED", "check was cancelled");
+            default -> throw new BusinessRuleException("CHECK_IN_FLIGHT", "check is " + status);
+        }
+
+        var decision = ConsentGate.checkAny(consents.forApplicant(applicantId), t.tenantId(), applicantId, kind, purpose, clock.instant());
+        if (decision instanceof ConsentGate.Decision.Denied d) {
+            return deny(checkId, provider, "CONSENT_" + d.reason().name(), "no valid consent for " + kind + "/" + purpose + ": " + d.reason());
+        }
+        UUID consentId = ((ConsentGate.Decision.Allowed) decision).consent().id();
+
+        var cfg = providerConfigs.find(provider).filter(c -> c.enabled());
+        if (cfg.isEmpty()) return deny(checkId, provider, "PROVIDER_NOT_ENABLED", provider + " is not enabled for this bank");
+        if (provider.synthetic() && t.environment() == DeploymentEnvironment.PRODUCTION) {
+            return deny(checkId, provider, "SYNTHETIC_IN_PRODUCTION", "synthetic provider refused for production tenant");
+        }
+        var adapter = adapters.find(provider).orElseThrow();
+        if (!adapter.supportedEnvironments().contains(cfg.get().environment())) {
+            return deny(checkId, provider, "ENVIRONMENT_UNSUPPORTED", provider + " does not support " + cfg.get().environment());
+        }
+
+        Object request = buildRequest(kind, purpose, applicantId);
+        int attemptNo = attempts + 1;
+        IdempotencyKey key = new IdempotencyKey(checkId + ":" + attemptNo);
+        UUID attemptId = UUID.randomUUID();
+        jdbc.update("INSERT INTO check_attempt (id, tenant_id, check_id, idempotency_key, started_at) VALUES (?, ?, ?, ?, ?)",
+                attemptId, t.tenantId().value(), checkId, key.value(), Timestamp.from(clock.instant()));
+        jdbc.update("UPDATE verification_check SET status = 'REQUESTED', attempts = ?, consent_id = ?, updated_at = now() WHERE id = ?",
+                attemptNo, consentId, checkId);
+        audit.append("CHECK_REQUESTED", "check", checkId, Map.of("provider", provider.name(), "attempt", attemptNo,
+                "consentId", consentId));
+        cases.reevaluate(caseId, true);
+        return new Prepared(checkId, caseId, provider, cfg.get().environment(), cfg.get().credentialRef(), request, key, attemptId, null);
+    }
+
+    private Prepared deny(UUID checkId, ProviderId provider, String code, String message) {
+        audit.append("CHECK_BLOCKED", "check", checkId, Map.of("provider", provider.name(), "code", code));
+        return new Prepared(checkId, null, provider, null, null, null, null, null, new BusinessRuleException(code, message));
+    }
+
+    private Object buildRequest(ProviderId.Kind kind, ConsentPurpose purpose, UUID applicantId) {
+        var a = applicants.get(applicantId, "CHECK_EXECUTION");
+        return switch (kind) {
+            case BUREAU -> new BureauRequest(a.fullName(), a.dateOfBirth(), a.gender(), a.pan(), a.mobile(),
+                    a.address() == null ? List.of() : List.of(new Address(a.address(), null, null, null, null, "RESIDENCE")),
+                    "CREDIT_APPRAISAL".equals(purpose.name()) ? "NEW_LOAN" : purpose.name(), null, null, BureauRequest.EnquiryType.HARD);
+            case KYC -> {
+                if (a.pan() == null) throw new BusinessRuleException("PAN_MISSING", "applicant has no PAN");
+                yield new KycRequest(KycRequest.DocType.PAN, a.pan(), a.fullName(), a.dateOfBirth());
+            }
+            // Aadhaar needs the live number + OTP from the applicant (never stored); AA is async via webhook.
+            default -> throw new BusinessRuleException("KIND_NOT_RUNNABLE", kind + " checks use their own interactive flow (not built yet)");
+        };
+    }
+
+    private RunOutcome complete(Prepared p, AdapterResult<Object> r, int latencyMs) {
+        TenantContext t = TenantHolder.require();
+        Instant now = clock.instant();
+        String status;
+        String errorClass = null;
+        String message = null;
+        String vendorRef = null;
+        byte[] resultEnc = null;
+        RawPayload raw = RawPayload.empty();
+        switch (r) {
+            case AdapterResult.Success<Object> s -> {
+                status = "SUCCEEDED";
+                vendorRef = s.ref() == null ? null : s.ref().value();
+                resultEnc = cipher.encrypt(t.tenantId(), "check.result", toJson(s.normalised())).clone();
+                raw = s.raw();
+            }
+            case AdapterResult.Pending<Object> pend -> {
+                status = "REQUESTED";
+                vendorRef = pend.ref().value();
+            }
+            case AdapterResult.Failure<Object> f -> {
+                errorClass = f.cls().name();
+                message = f.safeMessage();
+                raw = f.raw();
+                status = switch (f.cls()) {
+                    case RETRYABLE -> "FAILED_RETRYABLE";
+                    case VENDOR_DOWN -> p.provider().kind() == ProviderId.Kind.BUREAU ? "OUTCOME_UNKNOWN" : "FAILED_RETRYABLE";
+                    case NOT_CONFIGURED, AUTH -> "FAILED_RETRYABLE"; // fixable by bank admin, nothing reached the vendor
+                    case NO_RECORD, INVALID_INPUT, CONSENT, FINAL -> "FAILED_FINAL";
+                };
+            }
+        }
+        byte[] rawBytes = raw.bytes();
+        String rawSha = rawBytes.length == 0 ? null : Hashing.sha256Hex(rawBytes);
+        byte[] rawEnc = rawBytes.length == 0 ? null
+                : cipher.encrypt(t.tenantId(), "check.raw", Base64.getEncoder().encodeToString(rawBytes));
+        jdbc.update("""
+                UPDATE verification_check SET status = ?, last_error_class = ?, last_error_msg = ?, vendor_ref = ?,
+                       result_enc = COALESCE(?, result_enc), raw_enc = COALESCE(?, raw_enc), raw_sha256 = COALESCE(?, raw_sha256),
+                       completed_at = CASE WHEN ? IN ('SUCCEEDED', 'FAILED_FINAL') THEN ? ELSE completed_at END, updated_at = now()
+                WHERE id = ?""", status, errorClass, message, vendorRef, resultEnc, rawEnc, rawSha, status, Timestamp.from(now), p.checkId());
+        jdbc.update("UPDATE check_attempt SET finished_at = ?, outcome = ?, latency_ms = ? WHERE id = ?",
+                Timestamp.from(now), status, latencyMs, p.attemptId());
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("provider", p.provider().name());
+        details.put("outcome", status);
+        details.put("errorClass", errorClass);
+        details.put("rawSha256", rawSha);
+        details.put("latencyMs", latencyMs);
+        audit.append("CHECK_COMPLETED", "check", p.checkId(), details);
+        cases.reevaluate(p.caseId(), true);
+        return new RunOutcome(p.checkId(), status, errorClass, message);
+    }
+
+    /** Decrypts the normalised result (auditing the read). */
+    public String result(UUID caseId, UUID checkId) {
+        TenantContext t = TenantHolder.require();
+        return tx.execute(s -> {
+            var rows = jdbc.query("SELECT result_enc FROM verification_check WHERE id = ? AND case_id = ?",
+                    (rs, i) -> rs.getBytes(1), checkId, caseId);
+            if (rows.isEmpty() || rows.getFirst() == null) throw new NotFoundException("check result");
+            audit.append("CHECK_RESULT_VIEWED", "check", checkId, Map.of());
+            return cipher.decrypt(t.tenantId(), "check.result", rows.getFirst());
+        });
+    }
+
+    private String toJson(Object o) {
+        try {
+            return json.writeValueAsString(o);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("cannot serialise result", e);
+        }
+    }
+}

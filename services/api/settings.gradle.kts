@@ -6,4 +6,7 @@ include(
     "adapters:bureau-sandbox",
     "adapters:bureau-cibil",
     "adapters:kyc-sandbox",
+    "adapters:aadhaar-sandbox",
+    "adapters:aa-sandbox",
+    "adapters:sms-sandbox",
 )
