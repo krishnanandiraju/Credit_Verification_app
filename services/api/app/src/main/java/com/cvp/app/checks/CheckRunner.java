@@ -21,6 +21,8 @@ import com.cvp.core.consent.ConsentGate;
 import com.cvp.core.consent.ConsentPurpose;
 import com.cvp.core.crypto.FieldCipher;
 import com.cvp.core.crypto.Hashing;
+import com.cvp.core.port.AadhaarRequest;
+import com.cvp.core.port.AadhaarResult;
 import com.cvp.core.port.Address;
 import com.cvp.core.port.BureauRequest;
 import com.cvp.core.port.KycRequest;
@@ -59,7 +61,17 @@ public class CheckRunner {
 
     public record RunOutcome(UUID checkId, String status, String errorClass, String message) {}
 
-    private record Prepared(UUID checkId, UUID caseId, ProviderId provider, DeploymentEnvironment env, String credentialRef,
+    /** Live input for interactive checks. The Aadhaar number is used for this call only and never stored. */
+    public record AadhaarInput(char[] aadhaarNumber, char[] otp) {
+        @Override
+        public String toString() {
+            return "AadhaarInput[redacted]";
+        }
+    }
+
+    static final int MAX_ATTEMPTS = 5;
+
+    private record Prepared(UUID checkId, UUID caseId, UUID applicantId, ProviderId provider, DeploymentEnvironment env, String credentialRef,
                             Object request, IdempotencyKey key, UUID attemptId, BusinessRuleException denial) {}
 
     private final JdbcTemplate jdbc;
@@ -93,8 +105,12 @@ public class CheckRunner {
     }
 
     public RunOutcome run(UUID caseId, UUID checkId) {
+        return run(caseId, checkId, null);
+    }
+
+    public RunOutcome run(UUID caseId, UUID checkId, AadhaarInput input) {
         TenantContext t = TenantHolder.require();
-        Prepared p = tx.execute(s -> prepare(t, caseId, checkId));
+        Prepared p = tx.execute(s -> prepare(t, caseId, checkId, input));
         if (p.denial() != null) throw p.denial(); // audit of the refusal is already committed
 
         @SuppressWarnings("unchecked")
@@ -109,14 +125,18 @@ public class CheckRunner {
             log.warn("adapter error provider={} type={}", p.provider(), e.getClass().getName());
             result = new AdapterResult.Failure<>(ErrorClass.VENDOR_DOWN, "CVP-EXCEPTION", "adapter error", RawPayload.empty());
         }
+        if (input != null) {
+            if (input.aadhaarNumber() != null) java.util.Arrays.fill(input.aadhaarNumber(), '\0');
+            if (input.otp() != null) java.util.Arrays.fill(input.otp(), '\0');
+        }
         int latencyMs = (int) ((System.nanoTime() - start) / 1_000_000);
         AdapterResult<Object> r = result;
         return tx.execute(s -> complete(p, r, latencyMs));
     }
 
-    private Prepared prepare(TenantContext t, UUID caseId, UUID checkId) {
+    private Prepared prepare(TenantContext t, UUID caseId, UUID checkId, AadhaarInput input) {
         var rows = jdbc.queryForList("""
-                SELECT vc.kind, vc.provider, vc.purpose, vc.status, vc.attempts, k.applicant_id
+                SELECT vc.kind, vc.provider, vc.purpose, vc.status, vc.attempts, vc.vendor_ref, k.applicant_id
                 FROM verification_check vc JOIN verification_case k ON k.id = vc.case_id
                 WHERE vc.id = ? AND vc.case_id = ? FOR UPDATE OF vc""", checkId, caseId);
         if (rows.isEmpty()) throw new NotFoundException("check");
@@ -137,6 +157,15 @@ public class CheckRunner {
             default -> throw new BusinessRuleException("CHECK_IN_FLIGHT", "check is " + status);
         }
 
+        if (attempts >= MAX_ATTEMPTS) {
+            jdbc.update("UPDATE verification_check SET status = 'FAILED_FINAL', last_error_class = 'FINAL', "
+                    + "last_error_msg = 'maximum attempts reached', completed_at = now(), updated_at = now() WHERE id = ?", checkId);
+            audit.append("CHECK_MAX_ATTEMPTS", "check", checkId, Map.of("provider", provider.name(), "attempts", attempts));
+            cases.reevaluate(caseId, true);
+            return new Prepared(checkId, caseId, applicantId, provider, null, null, null, null, null,
+                    new BusinessRuleException("MAX_ATTEMPTS", "maximum attempts reached"));
+        }
+
         var decision = ConsentGate.checkAny(consents.forApplicant(applicantId), t.tenantId(), applicantId, kind, purpose, clock.instant());
         if (decision instanceof ConsentGate.Decision.Denied d) {
             return deny(checkId, provider, "CONSENT_" + d.reason().name(), "no valid consent for " + kind + "/" + purpose + ": " + d.reason());
@@ -153,7 +182,7 @@ public class CheckRunner {
             return deny(checkId, provider, "ENVIRONMENT_UNSUPPORTED", provider + " does not support " + cfg.get().environment());
         }
 
-        Object request = buildRequest(kind, purpose, applicantId);
+        Object request = buildRequest(kind, purpose, applicantId, input, (String) row.get("vendor_ref"));
         int attemptNo = attempts + 1;
         IdempotencyKey key = new IdempotencyKey(checkId + ":" + attemptNo);
         UUID attemptId = UUID.randomUUID();
@@ -164,15 +193,26 @@ public class CheckRunner {
         audit.append("CHECK_REQUESTED", "check", checkId, Map.of("provider", provider.name(), "attempt", attemptNo,
                 "consentId", consentId));
         cases.reevaluate(caseId, true);
-        return new Prepared(checkId, caseId, provider, cfg.get().environment(), cfg.get().credentialRef(), request, key, attemptId, null);
+        return new Prepared(checkId, caseId, applicantId, provider, cfg.get().environment(), cfg.get().credentialRef(), request, key, attemptId, null);
     }
 
     private Prepared deny(UUID checkId, ProviderId provider, String code, String message) {
         audit.append("CHECK_BLOCKED", "check", checkId, Map.of("provider", provider.name(), "code", code));
-        return new Prepared(checkId, null, provider, null, null, null, null, null, new BusinessRuleException(code, message));
+        return new Prepared(checkId, null, null, provider, null, null, null, null, null, new BusinessRuleException(code, message));
     }
 
-    private Object buildRequest(ProviderId.Kind kind, ConsentPurpose purpose, UUID applicantId) {
+    private Object buildRequest(ProviderId.Kind kind, ConsentPurpose purpose, UUID applicantId, AadhaarInput input, String vendorRef) {
+        if (kind == ProviderId.Kind.AADHAAR) {
+            if (input == null || input.aadhaarNumber() == null) {
+                throw new BusinessRuleException("AADHAAR_INPUT_REQUIRED", "use the Aadhaar OTP endpoints for this check");
+            }
+            if (input.otp() == null) {
+                return new AadhaarRequest(input.aadhaarNumber(), AadhaarRequest.AuthType.OTP_REQUEST, null, null, applicantId.toString());
+            }
+            if (vendorRef == null) throw new BusinessRuleException("OTP_NOT_REQUESTED", "request an OTP first");
+            return new AadhaarRequest(input.aadhaarNumber(), AadhaarRequest.AuthType.OTP_VERIFY, vendorRef, input.otp(), applicantId.toString());
+        }
+        if (input != null) throw new BusinessRuleException("INPUT_NOT_EXPECTED", kind + " checks take no live input");
         var a = applicants.get(applicantId, "CHECK_EXECUTION");
         return switch (kind) {
             case BUREAU -> new BureauRequest(a.fullName(), a.dateOfBirth(), a.gender(), a.pan(), a.mobile(),
@@ -182,7 +222,7 @@ public class CheckRunner {
                 if (a.pan() == null) throw new BusinessRuleException("PAN_MISSING", "applicant has no PAN");
                 yield new KycRequest(KycRequest.DocType.PAN, a.pan(), a.fullName(), a.dateOfBirth());
             }
-            // Aadhaar needs the live number + OTP from the applicant (never stored); AA is async via webhook.
+            // AA is async (consent handle + webhook): not built yet.
             default -> throw new BusinessRuleException("KIND_NOT_RUNNABLE", kind + " checks use their own interactive flow (not built yet)");
         };
     }
@@ -197,11 +237,22 @@ public class CheckRunner {
         byte[] resultEnc = null;
         RawPayload raw = RawPayload.empty();
         switch (r) {
+            case AdapterResult.Success<Object> s when s.normalised() instanceof AadhaarResult ar && !ar.authenticated() -> {
+                status = "PENDING"; // OTP sent; waiting for the applicant's OTP
+                vendorRef = ar.otpTxnId();
+                message = "OTP sent";
+            }
             case AdapterResult.Success<Object> s -> {
                 status = "SUCCEEDED";
                 vendorRef = s.ref() == null ? null : s.ref().value();
-                resultEnc = cipher.encrypt(t.tenantId(), "check.result", toJson(s.normalised())).clone();
+                resultEnc = cipher.encrypt(t.tenantId(), "check.result", toJson(s.normalised()));
                 raw = s.raw();
+                if (s.normalised() instanceof AadhaarResult ar) {
+                    // ADR-0005: keep last 4 + AUA/KUA reference only.
+                    String masked = ar.maskedNumber();
+                    jdbc.update("UPDATE applicant SET aadhaar_last4 = ?, aadhaar_ref = ? WHERE id = ?",
+                            masked.substring(masked.length() - 4), ar.authRef(), p.applicantId());
+                }
             }
             case AdapterResult.Pending<Object> pend -> {
                 status = "REQUESTED";
@@ -221,10 +272,11 @@ public class CheckRunner {
         }
         byte[] rawBytes = raw.bytes();
         String rawSha = rawBytes.length == 0 ? null : Hashing.sha256Hex(rawBytes);
-        byte[] rawEnc = rawBytes.length == 0 ? null
+        // Aadhaar raw responses can carry identity data beyond what ADR-0005 allows: keep the hash only.
+        byte[] rawEnc = rawBytes.length == 0 || p.provider().kind() == ProviderId.Kind.AADHAAR ? null
                 : cipher.encrypt(t.tenantId(), "check.raw", Base64.getEncoder().encodeToString(rawBytes));
         jdbc.update("""
-                UPDATE verification_check SET status = ?, last_error_class = ?, last_error_msg = ?, vendor_ref = ?,
+                UPDATE verification_check SET status = ?, last_error_class = ?, last_error_msg = ?, vendor_ref = COALESCE(?, vendor_ref),
                        result_enc = COALESCE(?, result_enc), raw_enc = COALESCE(?, raw_enc), raw_sha256 = COALESCE(?, raw_sha256),
                        completed_at = CASE WHEN ? IN ('SUCCEEDED', 'FAILED_FINAL') THEN ? ELSE completed_at END, updated_at = now()
                 WHERE id = ?""", status, errorClass, message, vendorRef, resultEnc, rawEnc, rawSha, status, Timestamp.from(now), p.checkId());

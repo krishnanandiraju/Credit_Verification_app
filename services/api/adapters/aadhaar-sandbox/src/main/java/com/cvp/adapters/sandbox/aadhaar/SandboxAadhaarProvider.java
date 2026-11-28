@@ -58,7 +58,7 @@ public final class SandboxAadhaarProvider implements AadhaarProvider {
             case OTP_VERIFY -> "123456".equals(req.otp() == null ? null : new String(req.otp()))
                     ? new AdapterResult.Success<>(new AadhaarResult(true, masked, ref, "000", req.otpTxnId(), "SYNTHETIC APPLICANT", "1990-01-01", "M"),
                             RawPayload.json("{\"synthetic\":true}"), new VendorRef(ref))
-                    : new AdapterResult.Failure<>(ErrorClass.FINAL, "SBX-400", "OTP did not match", RawPayload.empty());
+                    : new AdapterResult.Failure<>(ErrorClass.RETRYABLE, "SBX-400", "OTP did not match", RawPayload.empty());
             default -> new AdapterResult.Failure<>(ErrorClass.INVALID_INPUT, "SBX-UNSUPPORTED", "auth type not in sandbox", RawPayload.empty());
         };
     }

@@ -1,6 +1,9 @@
 package com.cvp.app.web;
 
 import com.cvp.app.applicant.ApplicantService;
+import com.cvp.app.approvals.ApprovalService;
+import com.cvp.app.decision.DecisionService;
+import com.cvp.core.decision.RecommendationEngine;
 import com.cvp.app.audit.AuditService;
 import com.cvp.app.cases.CaseService;
 import com.cvp.app.checks.CheckRunner;
@@ -59,15 +62,39 @@ public class ApiController {
 
     public record Created(UUID id) {}
 
+    public record AadhaarOtpRequest(@NotBlank @Pattern(regexp = "[2-9][0-9]{11}") String aadhaarNumber) {
+        @Override
+        public String toString() {
+            return "AadhaarOtpRequest[redacted]";
+        }
+    }
+
+    public record AadhaarOtpVerify(@NotBlank @Pattern(regexp = "[2-9][0-9]{11}") String aadhaarNumber,
+                                   @NotBlank @Pattern(regexp = "[0-9]{6}") String otp) {
+        @Override
+        public String toString() {
+            return "AadhaarOtpVerify[redacted]";
+        }
+    }
+
+    public record ProposeDecision(@NotNull RecommendationEngine.Outcome outcome, List<@Pattern(regexp = "[A-Z0-9_]{1,40}") String> reasonCodes,
+                                  @Size(max = 2000) String notes) {}
+
+    public record ApprovalNote(@Size(max = 500) String note) {}
+
     private final ApplicantService applicants;
     private final ConsentService consents;
     private final CaseService cases;
     private final CheckRunner checks;
     private final ProviderConfigService providers;
     private final AuditService audit;
+    private final ApprovalService approvals;
+    private final DecisionService decisions;
 
     public ApiController(ApplicantService applicants, ConsentService consents, CaseService cases, CheckRunner checks,
-                         ProviderConfigService providers, AuditService audit) {
+                         ProviderConfigService providers, AuditService audit, ApprovalService approvals, DecisionService decisions) {
+        this.approvals = approvals;
+        this.decisions = decisions;
         this.applicants = applicants;
         this.consents = consents;
         this.cases = cases;
@@ -129,11 +156,57 @@ public class ApiController {
         return checks.result(caseId, checkId);
     }
 
+    /** Proposes a change; a second bank_admin must approve it (maker-checker). */
     @PutMapping("/admin/providers/{provider}")
+    @ResponseStatus(HttpStatus.ACCEPTED)
     @PreAuthorize(Roles.ADMIN)
     public Map<String, Object> configureProvider(@PathVariable ProviderId provider, @Valid @RequestBody ProviderSetting s) {
-        providers.upsert(provider, s.environment(), s.enabled());
-        return Map.of("provider", provider, "environment", s.environment(), "enabled", s.enabled());
+        return Map.of("approvalId", providers.propose(provider, s.environment(), s.enabled()), "status", "PENDING");
+    }
+
+    @PostMapping("/cases/{caseId}/checks/{checkId}/aadhaar/otp")
+    @PreAuthorize(Roles.OFFICER)
+    public CheckRunner.RunOutcome aadhaarOtp(@PathVariable UUID caseId, @PathVariable UUID checkId, @Valid @RequestBody AadhaarOtpRequest r) {
+        return checks.run(caseId, checkId, new CheckRunner.AadhaarInput(r.aadhaarNumber().toCharArray(), null));
+    }
+
+    @PostMapping("/cases/{caseId}/checks/{checkId}/aadhaar/verify")
+    @PreAuthorize(Roles.OFFICER)
+    public CheckRunner.RunOutcome aadhaarVerify(@PathVariable UUID caseId, @PathVariable UUID checkId, @Valid @RequestBody AadhaarOtpVerify r) {
+        return checks.run(caseId, checkId, new CheckRunner.AadhaarInput(r.aadhaarNumber().toCharArray(), r.otp().toCharArray()));
+    }
+
+    @GetMapping("/cases/{id}/recommendation")
+    @PreAuthorize(Roles.OFFICER_OR_AUDITOR)
+    public RecommendationEngine.Recommendation recommendation(@PathVariable UUID id) {
+        return decisions.recommend(id);
+    }
+
+    @PostMapping("/cases/{id}/decision")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize(Roles.OFFICER)
+    public Map<String, Object> proposeDecision(@PathVariable UUID id, @Valid @RequestBody ProposeDecision d) {
+        return Map.of("approvalId", decisions.propose(id, d.outcome(), d.reasonCodes(), d.notes()), "status", "PENDING");
+    }
+
+    @GetMapping("/approvals")
+    @PreAuthorize("hasAnyRole('bank_admin','sanction_authority','auditor')")
+    public List<ApprovalService.ApprovalView> approvals(@RequestParam(defaultValue = "PENDING") String status) {
+        return approvals.list(status.replaceAll("[^A-Z]", ""));
+    }
+
+    @PostMapping("/approvals/{id}/approve")
+    @PreAuthorize("hasAnyRole('bank_admin','sanction_authority')")
+    public Map<String, String> approve(@PathVariable UUID id, @Valid @RequestBody ApprovalNote n) {
+        approvals.approve(id, n.note());
+        return Map.of("status", "DONE");
+    }
+
+    @PostMapping("/approvals/{id}/reject")
+    @PreAuthorize("hasAnyRole('bank_admin','sanction_authority')")
+    public Map<String, String> reject(@PathVariable UUID id, @Valid @RequestBody ApprovalNote n) {
+        approvals.reject(id, n.note());
+        return Map.of("status", "DONE");
     }
 
     @GetMapping("/audit/verify")
