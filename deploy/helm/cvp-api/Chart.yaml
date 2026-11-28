@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cvp-api
+description: Credit verification platform API (cloud-agnostic; runs on any conformant Kubernetes, incl. a bank's own cluster)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

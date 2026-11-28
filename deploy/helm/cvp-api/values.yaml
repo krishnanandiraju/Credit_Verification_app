@@ -1,0 +1,58 @@
+image:
+  repository: cvp-api
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+  # Pin by digest in real environments: image.digest: sha256:...
+  digest: ""
+
+replicaCount: 3
+
+# Existing Secret names only. This chart never creates secrets: they come from the bank's / our
+# secret store (External Secrets, Sealed Secrets, Vault agent...).
+secrets:
+  # keys: CVP_DB_APP_USER, CVP_DB_APP_PASSWORD
+  app: cvp-api-db-app
+  # keys: CVP_DB_OWNER_USER, CVP_DB_OWNER_PASSWORD. Mounted only into the migration Job.
+  owner: cvp-api-db-owner
+
+database:
+  url: jdbc:postgresql://postgres:5432/cvp
+
+security:
+  audience: cvp-api
+  # One entry per bank realm.
+  realms: []
+  #  - issuer: https://idp.example.in/realms/sucb
+  #    jwkSetUri: http://keycloak.idp.svc:8080/realms/sucb/protocol/openid-connect/certs
+
+springProfiles: prod
+
+migrations:
+  enabled: true
+
+resources:
+  requests: {cpu: 500m, memory: 768Mi}
+  limits: {memory: 1Gi}
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  minAvailable: 2
+
+# Pods spread across zones; requires nodes labelled topology.kubernetes.io/zone.
+topologySpread: true
+
+networkPolicy:
+  enabled: true
+  # Namespace label of the ingress controller allowed to reach the API.
+  ingressNamespaceLabel: {kubernetes.io/metadata.name: ingress}
+  # Egress: DNS, Postgres, Keycloak and the vendor egress proxy only.
+  egressCidrs: []
+  egressPorts: [5432, 8080, 8443, 443, 3128]
+
+serviceAccount:
+  automount: false

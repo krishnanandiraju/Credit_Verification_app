@@ -2,38 +2,74 @@ package com.cvp.app.config;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
+import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerAuthenticationManagerResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 /**
- * Stateless OIDC resource server (Keycloak realm per bank). Roles come from the token's
- * {@code roles} claim. Everything except health requires a token.
+ * Stateless OIDC resource server. One Keycloak realm per bank, listed in {@code cvp.security.realms};
+ * tokens from any other issuer, or without the API audience, are rejected. The tenant resolver
+ * additionally pins each tenant to its own issuer.
  */
 @Configuration
 @EnableMethodSecurity
+@ConditionalOnWebApplication
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http) throws Exception {
+    SecurityFilterChain api(HttpSecurity http, SecurityProperties props) throws Exception {
         http.csrf(c -> c.disable()) // bearer tokens only, no cookies
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtConverter())))
                 .headers(h -> h
                         .contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .httpStrictTransportSecurity(hs -> hs.includeSubDomains(true).maxAgeInSeconds(31536000)));
+        if (props.realms().isEmpty()) {
+            // Single-issuer mode from spring.security.oauth2.resourceserver.jwt.* (tests, simple setups).
+            http.oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtConverter())));
+        } else {
+            Map<String, AuthenticationManager> managers = new HashMap<>();
+            for (SecurityProperties.Realm realm : props.realms()) {
+                NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(realm.jwkSetUri()).build();
+                decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                        JwtValidators.createDefaultWithIssuer(realm.issuer()), audience(props.audience())));
+                var provider = new JwtAuthenticationProvider(decoder);
+                provider.setJwtAuthenticationConverter(jwtConverter());
+                managers.put(realm.issuer(), provider::authenticate);
+            }
+            // Unknown issuer -> null manager -> 401.
+            http.oauth2ResourceServer(o -> o.authenticationManagerResolver(new JwtIssuerAuthenticationManagerResolver(managers::get)));
+        }
         return http.build();
+    }
+
+    static OAuth2TokenValidator<Jwt> audience(String aud) {
+        return jwt -> jwt.getAudience() != null && jwt.getAudience().contains(aud)
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "audience " + aud + " required", null));
     }
 
     static JwtAuthenticationConverter jwtConverter() {

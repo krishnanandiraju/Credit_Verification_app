@@ -1,5 +1,6 @@
 package com.cvp.app.tenancy;
 
+import com.cvp.core.tenancy.DeploymentEnvironment;
 import com.cvp.core.tenancy.TenantContext;
 import com.cvp.core.tenancy.TenantId;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +39,14 @@ public class TenantResolverInterceptor implements HandlerInterceptor {
         var tenant = registry.find(id).filter(TenantRegistry.Tenant::active);
         if (tenant.isEmpty()) {
             res.sendError(HttpServletResponse.SC_FORBIDDEN, "tenant unknown or suspended");
+            return false;
+        }
+        // The token must come from this bank's own realm. Production tenants must have an issuer pinned.
+        String pinned = tenant.get().oidcIssuer();
+        String iss = jwt.getToken().getIssuer() == null ? null : jwt.getToken().getIssuer().toString();
+        boolean issuerOk = pinned == null ? tenant.get().environment() != DeploymentEnvironment.PRODUCTION : pinned.equals(iss);
+        if (!issuerOk) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, "token issuer does not match tenant");
             return false;
         }
         TenantHolder.set(new TenantContext(id, jwt.getName(), tenant.get().environment()));
