@@ -15,19 +15,33 @@ services:
       interval: 5s
       retries: 10
 
+  keycloak:
+    # Dev mode, H2 storage. Production: Keycloak HA on its own Postgres, TLS, realm per bank.
+    image: keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm", "--http-port=8081", "--hostname=http://localhost:8081"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: local-admin-only
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    ports: ["8081:8081"]
+
   api:
     build: ../../services/api
     depends_on:
       postgres:
         condition: service_healthy
+      keycloak:
+        condition: service_started
     environment:
       CVP_DB_URL: jdbc:postgresql://postgres:5432/cvp
       CVP_DB_APP_USER: cvp_app_login
       CVP_DB_APP_PASSWORD: local_app_pw
       CVP_DB_OWNER_USER: cvp_owner
       CVP_DB_OWNER_PASSWORD: local_owner_pw
-      # Keycloak is not in this stack yet; point at your realm when it is.
-      CVP_OIDC_ISSUER: http://localhost:8081/realms/cvp
+      # Tokens carry the browser-facing issuer; keys are fetched on the internal address.
+      CVP_SECURITY_REALMS_0_ISSUER: http://localhost:8081/realms/sucb
+      CVP_SECURITY_REALMS_0_JWKSETURI: http://keycloak:8081/realms/sucb/protocol/openid-connect/certs
       # Dev-only key. The prod profile refuses to start without a KMS provider.
       CVP_DEV_MASTER_KEY: bG9jYWwtZGV2LW1hc3Rlci1rZXktMzItYnl0ZXMhISE=
     ports: ["8080:8080"]

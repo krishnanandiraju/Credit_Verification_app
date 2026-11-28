@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cvp.name" . }}
+  labels: {{- include "cvp.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {{- include "cvp.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cvp.selector" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      securityContext: {{- include "cvp.podSecurity" . | nindent 8 }}
+      {{- if .Values.topologySpread }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "cvp.selector" . | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: api
+          image: {{ include "cvp.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- include "cvp.containerSecurity" . | nindent 12 }}
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            {{- include "cvp.env" . | nindent 12 }}
+            # App pods never run migrations and never see owner credentials.
+            - name: SPRING_FLYWAY_ENABLED
+              value: "false"
+          envFrom:
+            - secretRef: {name: {{ .Values.secrets.app }}}
+          # CVP_DEV_MASTER_KEY is deliberately absent: the prod profile requires a KMS provider.
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}

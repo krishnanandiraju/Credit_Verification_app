@@ -1,0 +1,31 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cvp.name" . }}
+  labels: {{- include "cvp.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "cvp.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {{- toYaml .Values.networkPolicy.ingressNamespaceLabel | nindent 14 }}
+      ports:
+        - {port: 8080, protocol: TCP}
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - {{- if .Values.networkPolicy.egressCidrs }}
+      to:
+        {{- range .Values.networkPolicy.egressCidrs }}
+        - ipBlock: {cidr: {{ . }}}
+        {{- end }}
+      {{- end }}
+      ports:
+        {{- range .Values.networkPolicy.egressPorts }}
+        - {port: {{ . }}, protocol: TCP}
+        {{- end }}
+{{- end }}

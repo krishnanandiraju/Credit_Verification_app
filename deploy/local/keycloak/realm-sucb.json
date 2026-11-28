@@ -1,0 +1,91 @@
+{
+  "realm": "sucb",
+  "displayName": "Sample Urban Co-op Bank (LOCAL DEV)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 900,
+  "waitIncrementSeconds": 60,
+  "passwordPolicy": "length(12) and upperCase(1) and lowerCase(1) and digits(1) and specialChars(1) and notUsername(undefined) and passwordHistory(5) and forceExpiredPasswordChange(90)",
+  "ssoSessionIdleTimeout": 900,
+  "ssoSessionMaxLifespan": 28800,
+  "accessTokenLifespan": 300,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "eventsEnabled": true,
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
+  "enabledEventTypes": ["LOGIN", "LOGIN_ERROR", "LOGOUT", "UPDATE_TOTP", "REMOVE_TOTP", "UPDATE_PASSWORD", "CODE_TO_TOKEN_ERROR"],
+  "roles": {
+    "realm": [
+      {"name": "credit_officer", "description": "Maker: applicants, consent, cases, checks, proposes decisions"},
+      {"name": "sanction_authority", "description": "Checker for case decisions"},
+      {"name": "bank_admin", "description": "Provider config (maker and checker; two different admins)"},
+      {"name": "auditor", "description": "Read-only; verifies and exports audit"},
+      {"name": "branch_manager", "description": "Branch-scoped read (not enforced yet)"},
+      {"name": "field_agent", "description": "Phase 2"}
+    ]
+  },
+  "requiredActions": [
+    {"alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": true, "defaultAction": true, "priority": 10},
+    {"alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": true, "defaultAction": false, "priority": 20}
+  ],
+  "clients": [
+    {
+      "clientId": "cvp-web",
+      "name": "Bank staff web app",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:5173"],
+      "attributes": {"pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "http://localhost:5173/*"},
+      "fullScopeAllowed": true,
+      "protocolMappers": [
+        {
+          "name": "tenant_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {"claim.name": "tenant_id", "claim.value": "11111111-1111-4111-8111-111111111111", "jsonType.label": "String",
+                     "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false"}
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {"claim.name": "roles", "multivalued": "true", "jsonType.label": "String",
+                     "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false"}
+        },
+        {
+          "name": "audience cvp-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.custom.audience": "cvp-api", "access.token.claim": "true", "id.token.claim": "false"}
+        }
+      ]
+    }
+  ],
+  "users": [
+    {"username": "officer1", "enabled": true, "realmRoles": ["credit_officer"], "requiredActions": ["CONFIGURE_TOTP", "UPDATE_PASSWORD"],
+     "credentials": [{"type": "password", "value": "Local-Dev-Only-1!", "temporary": true}]},
+    {"username": "sanction1", "enabled": true, "realmRoles": ["sanction_authority"], "requiredActions": ["CONFIGURE_TOTP", "UPDATE_PASSWORD"],
+     "credentials": [{"type": "password", "value": "Local-Dev-Only-1!", "temporary": true}]},
+    {"username": "admin1", "enabled": true, "realmRoles": ["bank_admin"], "requiredActions": ["CONFIGURE_TOTP", "UPDATE_PASSWORD"],
+     "credentials": [{"type": "password", "value": "Local-Dev-Only-1!", "temporary": true}]},
+    {"username": "admin2", "enabled": true, "realmRoles": ["bank_admin"], "requiredActions": ["CONFIGURE_TOTP", "UPDATE_PASSWORD"],
+     "credentials": [{"type": "password", "value": "Local-Dev-Only-1!", "temporary": true}]},
+    {"username": "auditor1", "enabled": true, "realmRoles": ["auditor"], "requiredActions": ["CONFIGURE_TOTP", "UPDATE_PASSWORD"],
+     "credentials": [{"type": "password", "value": "Local-Dev-Only-1!", "temporary": true}]}
+  ]
+}
