@@ -3,6 +3,7 @@ package com.cvp.app;
 import static com.cvp.app.PlatformFlowIT.as;
 import static com.cvp.app.PlatformFlowIT.checkId;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -218,16 +219,6 @@ class LoanLifecycleControlsIT extends PostgresTestBase {
         assertThat(after.get("status").asText()).isEqualTo("READY_FOR_DECISION");
     }
 
-    @Test
-    void accountAggregatorCheckIsRefusedUntilTheFlowIsBuilt() throws Exception {
-        enable("AA_SANDBOX");
-        UUID applicant = applicant("Synthetic Applicant", "ABCDE1234F");
-        consent(applicant, "ACCOUNT_AGGREGATOR");
-        JsonNode kase = openCase(applicant, "PERSONAL_LOAN", check("ACCOUNT_AGGREGATOR", "AA_SANDBOX", "INCOME_VERIFICATION"));
-        assertThat(run(kase, "ACCOUNT_AGGREGATOR", 409).get("code").asText()).isEqualTo("KIND_NOT_RUNNABLE");
-        assertThat(kase(kase.get("id").asText()).get("checks").get(0).get("status").asText()).isEqualTo("PENDING");
-    }
-
     /** All five loan types share one flow; there is no product-specific check plan yet. */
     @ParameterizedTest
     @ValueSource(strings = {"PERSONAL_LOAN", "BUSINESS_LOAN", "HOME_LOAN", "VEHICLE_LOAN", "EDUCATION_LOAN"})
@@ -243,7 +234,6 @@ class LoanLifecycleControlsIT extends PostgresTestBase {
         assertThat(after.get("status").asText()).isEqualTo("READY_FOR_DECISION");
     }
 
-    /** CaseService.reevaluate: ready once every mandatory check is terminal, and CANCELLED is terminal. */
     @Test
     void withdrawalAfterPartialCompletionDoesNotStrandTheCase() throws Exception {
         enable("BUREAU_SANDBOX", "KYC_SANDBOX");
@@ -252,7 +242,132 @@ class LoanLifecycleControlsIT extends PostgresTestBase {
         JsonNode kase = openCase(applicant, "HOME_LOAN", BUREAU, KYC);
         run(kase, "BUREAU", 200);
         call(post("/api/v1/consents/" + consent + "/withdraw"), Map.of("reason", "APPLICANT_REQUEST"), officer, 200);
-        assertThat(kase(kase.get("id").asText()).get("status").asText()).isIn("READY_FOR_DECISION", "WITHDRAWN");
+        assertThat(kase(kase.get("id").asText()).get("status").asText()).isEqualTo("WITHDRAWN");
+        JsonNode decision = call(post("/api/v1/cases/" + kase.get("id").asText() + "/decision"), Map.of("outcome", "REFER"), officer, 409);
+        assertThat(decision.get("code").asText()).isEqualTo("CASE_NOT_READY");
+        assertThat(auditCount("CASE_STATUS_CHANGED", "officer1")).isEqualTo(2);
+    }
+
+    /** The PAN check has its own consent, but the case is over once the bureau check is lost. */
+    @Test
+    void endedCaseRunsNoFurtherChecks() throws Exception {
+        enable("BUREAU_SANDBOX", "KYC_SANDBOX");
+        UUID applicant = applicant("Synthetic Applicant", "ABCDE1234F");
+        UUID bureauConsent = consent(applicant, "BUREAU");
+        consent(applicant, "KYC");
+        JsonNode kase = openCase(applicant, "HOME_LOAN", BUREAU, KYC);
+        JsonNode w = call(post("/api/v1/consents/" + bureauConsent + "/withdraw"), Map.of("reason", "APPLICANT_REQUEST"), officer, 200);
+        assertThat(w.get("checksCancelled").asInt()).isEqualTo(2);
+        assertThat(run(kase, "KYC", 409).get("code").asText()).isEqualTo("CHECK_CANCELLED");
+    }
+
+    @Test
+    void losingOnlyAnOptionalCheckDoesNotEndTheCase() throws Exception {
+        enable("BUREAU_SANDBOX", "KYC_SANDBOX");
+        UUID applicant = applicant("Synthetic Applicant", "ABCDE1234F");
+        consent(applicant, "BUREAU");
+        UUID kycConsent = consent(applicant, "KYC");
+        JsonNode kase = openCase(applicant, "HOME_LOAN", BUREAU, optional(KYC));
+        call(post("/api/v1/consents/" + kycConsent + "/withdraw"), Map.of("reason", "APPLICANT_REQUEST"), officer, 200);
+        assertThat(kase(kase.get("id").asText()).get("status").asText()).isEqualTo("AWAITING_CONSENT");
+        run(kase, "BUREAU", 200);
+        assertThat(kase(kase.get("id").asText()).get("status").asText()).isEqualTo("READY_FOR_DECISION");
+    }
+
+    // ---- C3.7: the bank sets the checks
+
+    static Map<String, Object> optional(Map<String, Object> check) {
+        Map<String, Object> c = new HashMap<>(check);
+        c.put("mandatory", false);
+        return c;
+    }
+
+    void policy(String product, String... required) throws Exception {
+        JsonNode r = call(put("/api/v1/admin/check-policies/" + product), Map.of("requiredChecks", List.of(required)), as(bank, "admin1", "bank_admin"), 202);
+        call(post("/api/v1/approvals/" + r.get("approvalId").asText() + "/approve"), Map.of("note", "ok"), as(bank, "admin2", "bank_admin"), 200);
+    }
+
+    @SafeVarargs
+    final String refusedCase(UUID applicant, String product, Map<String, Object>... checks) throws Exception {
+        return call(post("/api/v1/cases"), Map.of("applicantId", applicant, "product", product, "checks", List.of(checks)), officer, 409).get("code").asText();
+    }
+
+    @Test
+    void officerCannotSkipOrDowngradeARequiredCheck() throws Exception {
+        policy("HOME_LOAN", "BUREAU", "KYC");
+        UUID applicant = applicant("Synthetic Applicant", "ABCDE2222F");
+        assertThat(refusedCase(applicant, "HOME_LOAN", KYC)).isEqualTo("REQUIRED_CHECK_MISSING");
+        // Another product name is not a way round.
+        assertThat(refusedCase(applicant, "HOME_LOAN_2", KYC)).isEqualTo("PRODUCT_NOT_CONFIGURED");
+
+        enable("BUREAU_SANDBOX", "KYC_SANDBOX");
+        consent(applicant, "BUREAU", "KYC");
+        JsonNode kase = openCase(applicant, "HOME_LOAN", optional(BUREAU), optional(KYC));
+        assertThat(kase.get("checks")).allSatisfy(c -> assertThat(c.get("mandatory").asBoolean()).isTrue());
+        run(kase, "KYC", 200);
+        assertThat(kase(kase.get("id").asText()).get("status").asText()).isEqualTo("IN_PROGRESS");
+        run(kase, "BUREAU", 200);
+        JsonNode rec = call(get("/api/v1/cases/" + kase.get("id").asText() + "/recommendation"), null, officer, 200);
+        assertThat(rec.get("outcome").asText()).isEqualTo("REJECT");
+        assertThat(rec.get("reasons").toString()).contains("BUREAU_SUIT_FILED").doesNotContain("NO_CHECK_POLICY");
+    }
+
+    /** Suit-filed borrower, bureau check left out, bank has set no policy: must not come back as a clean approval. */
+    @Test
+    void clearResultsAreReferredWhileTheBankHasNoPolicy() throws Exception {
+        enable("KYC_SANDBOX");
+        UUID applicant = applicant("Synthetic Applicant", "ABCDE2222F");
+        consent(applicant, "KYC");
+        JsonNode kase = openCase(applicant, "HOME_LOAN", optional(KYC));
+        run(kase, "KYC", 200);
+        JsonNode rec = call(get("/api/v1/cases/" + kase.get("id").asText() + "/recommendation"), null, officer, 200);
+        assertThat(rec.get("outcome").asText()).isEqualTo("REFER");
+        assertThat(rec.get("reasons").toString()).contains("NO_CHECK_POLICY");
+        JsonNode override = call(post("/api/v1/cases/" + kase.get("id").asText() + "/decision"), Map.of("outcome", "APPROVE"), officer, 409);
+        assertThat(override.get("code").asText()).isEqualTo("OVERRIDE_NEEDS_REASON");
+    }
+
+    @Test
+    void cleanCaseUnderAPolicyIsApproved() throws Exception {
+        policy("HOME_LOAN", "KYC");
+        enable("KYC_SANDBOX");
+        UUID applicant = applicant("Synthetic Applicant", "ABCDE1234F");
+        consent(applicant, "KYC");
+        JsonNode kase = openCase(applicant, "HOME_LOAN", KYC);
+        run(kase, "KYC", 200);
+        JsonNode rec = call(get("/api/v1/cases/" + kase.get("id").asText() + "/recommendation"), null, officer, 200);
+        assertThat(rec.get("outcome").asText()).isEqualTo("APPROVE");
+    }
+
+    @Test
+    void policyChangeNeedsASecondAdminAndKeepsItsHistory() throws Exception {
+        String url = "/api/v1/admin/check-policies/HOME_LOAN";
+        Map<String, Object> body = Map.of("requiredChecks", List.of("BUREAU"));
+        call(put(url), body, officer, 403);
+        call(put("/api/v1/admin/check-policies/home loan"), body, as(bank, "admin1", "bank_admin"), 400);
+        call(put(url), Map.of("requiredChecks", List.of()), as(bank, "admin1", "bank_admin"), 400);
+        assertThat(call(put(url), Map.of("requiredChecks", List.of("SMS")), as(bank, "admin1", "bank_admin"), 409).get("code").asText()).isEqualTo("NOT_A_CHECK");
+
+        String approve = "/api/v1/approvals/" + call(put(url), body, as(bank, "admin1", "bank_admin"), 202).get("approvalId").asText() + "/approve";
+        assertThat(call(get("/api/v1/check-policies"), null, officer, 200)).isEmpty();
+        assertThat(call(post(approve), Map.of("note", "x"), as(bank, "admin1", "bank_admin"), 409).get("code").asText()).isEqualTo("SELF_APPROVAL_FORBIDDEN");
+        assertThat(call(post(approve), Map.of("note", "x"), sanctioner, 409).get("code").asText()).isEqualTo("CHECKER_ROLE_REQUIRED");
+        call(post(approve), Map.of("note", "ok"), as(bank, "admin2", "bank_admin"), 200);
+
+        policy("HOME_LOAN", "BUREAU", "KYC");
+        JsonNode current = call(get("/api/v1/check-policies"), null, as(bank, "aud1", "auditor"), 200);
+        assertThat(current).hasSize(1);
+        assertThat(current.get(0).get("version").asInt()).isEqualTo(2);
+        assertThat(current.get(0).get("requiredChecks").toString()).isEqualTo("[\"BUREAU\",\"KYC\"]");
+        assertThat(queryString("SELECT count(*) FROM check_policy WHERE tenant_id = '" + bank + "'")).isEqualTo("2");
+        // Another bank sees nothing, and the application cannot rewrite a version.
+        UUID other = UUID.randomUUID();
+        sql("INSERT INTO tenant (id, code, name, bank_type, environment) VALUES ('" + other + "', 'LL" + other + "', 'Other Bank', 'UCB', 'SANDBOX')");
+        assertThat(call(get("/api/v1/check-policies"), null, as(other, "aud2", "auditor"), 200)).isEmpty();
+        try (Connection c = app()) {
+            DatabaseSecurityIT.bind(c, bank);
+            assertThatThrownBy(() -> c.createStatement().execute("UPDATE check_policy SET required_checks = '{KYC}'")).hasMessageContaining("permission denied");
+        }
     }
 
     // ---- C4: sanction and pre-sanction record
@@ -295,6 +410,8 @@ class LoanLifecycleControlsIT extends PostgresTestBase {
         expire(approval);
         MockHttpServletResponse r = send(post("/api/v1/approvals/" + approval + "/approve"), Map.of("note", "late"), sanctioner);
         assertThat(r.getContentAsString()).doesNotContain("\"DONE\"");
+        assertThat(r.getStatus()).isEqualTo(409);
+        assertThat(om.readTree(r.getContentAsString()).get("code").asText()).isEqualTo("APPROVAL_EXPIRED");
     }
 
     @Test

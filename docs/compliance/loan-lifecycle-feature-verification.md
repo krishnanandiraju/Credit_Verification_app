@@ -1,6 +1,6 @@
 # Loan lifecycle feature verification
 
-Status: **DRAFT, not legal advice.** Checked 27 Dec 2026 against code at `main` d022ad3, plus the tests added with this document.
+Status: **DRAFT, not legal advice.** Checked 27 Dec 2026 against code at `main` d022ad3, then updated the same day for the fixes in this pull request: both bugs in section 4 and gap 1 in section 6. PR #6 and PR #7 are not reflected here.
 
 Compares the app with `docs/Loan_Lifecycle_Audit_and_Verification.pdf` (PR #4): controls C1-C12 (sections 2C, 2E) and the third-party use cases in section 3. The PDF is a reference, not proof of regulation; section 5 checks its regulatory claims.
 
@@ -8,16 +8,16 @@ Compares the app with `docs/Loan_Lifecycle_Audit_and_Verification.pdf` (PR #4): 
 
 | Status | Rows |
 | --- | --- |
-| Built+tested (of which 7 sandbox) | 15 |
+| Built+tested (of which 7 sandbox) | 16 |
 | Built, untested | 0 |
-| Designed only | 24 |
+| Designed only | 23 |
 | Missing | 16 |
 | Out of scope (bank's job) | 13 |
 | **Total** | **68** |
 
 - **No control from C1 to C12 is fully covered.** The app is a pre-sanction bureau, KYC and decision workflow. C1, C3, C4 and C12 are partly built; C2 is mostly designed only.
 - **Every working check uses a sandbox adapter**, so nothing here verifies a real borrower yet. The only vendor adapter, CIBIL, is a stub that refuses every call.
-- **"Built, untested" is zero because this change added the missing tests.** Section 3 lists them. Two of them fail and expose bugs (section 4).
+- **"Built, untested" is zero because this change added the missing tests.** Section 3 lists them. Two of them exposed bugs, now fixed (section 4).
 
 ### How rows are marked
 
@@ -53,17 +53,17 @@ Short names: `CheckRunner`, `CaseService`, `DecisionService`, `ApprovalService`,
 | C3.1 | Bureau score, overdue history, suit filed, wilful default | Built+tested (sandbox) | `RecommendationEngine:67-83`; `RecommendationEngineTest`, `Flow.decisionNeedsSanctionAuthorityApproval`. Thresholds are placeholders |
 | C3.2 | Real bureau connection | Designed only | `CibilBureauAdapter:58-61` refuses every call (`CibilBureauAdapterTest`); vendors blocked, `adapters.md:44-47` |
 | C3.3 | Declaration of other loans, matched to the bureau report | Missing | No field on applicant or case (`V1__core_schema.sql:26-42,101-111`) |
-| C3.4 | Bank statement income check | Designed only | `04-checks:49`. The AA sandbox adapter exists but `CheckRunner:226` refuses it: `Loan.accountAggregatorCheckIsRefusedUntilTheFlowIsBuilt` |
+| C3.4 | Bank statement income check | Designed only | `04-checks:49`. The AA sandbox adapter exists but `CheckRunner:226` refuses it. PR #7 builds this flow |
 | C3.5 | Tax return and GST check | Designed only | `04-checks:47-48` |
 | C3.6 | Repayment capacity recalculated | Designed only | `StatementAnalyser` in `adapters.md:36`; no code |
-| C3.7 | Mandatory checks set by the bank for each product | Designed only | `02-arch:104`. Today the officer picks the checks and marks them mandatory or not (`ApiController:57-59`). See gap 1 |
+| C3.7 | Mandatory checks set by the bank for each product | Built+tested | This PR: `CheckPolicyService`, `CaseService.open`, `V4__check_policy.sql`; `Loan.officerCannotSkipOrDowngradeARequiredCheck`, `Loan.policyChangeNeedsASecondAdminAndKeepsItsHistory`. One list per loan type; no rule by loan amount, and no screen yet |
 | C3.8 | Multiple simultaneous loans or applications flagged | Missing | Bureau enquiries are returned but not used by `RecommendationEngine`; `ApplicantService.findByPan` (line 80) has no caller |
 | C3.9 | No duplicate bureau pulls | Built+tested (sandbox) | `CheckRunner:153-167,267`; `Flow.bureauTimeoutIsNotAutoRetried`, `Loan.repeatedBureauFailureStopsAtFiveAttempts` |
 | C4.1 | Second person sanctions | Built+tested | `ApprovalService:105-106`, `V2__maker_checker_decisions.sql:20`; `Flow.decisionNeedsSanctionAuthorityApproval`, `Loan.onlyAnOfficerCanProposeADecision` |
 | C4.2 | Sanction limit by amount and loan type | Missing | One `sanction_authority` role for every case (`DecisionService:62`); a case has no amount |
-| C4.3 | No decision until mandatory checks finish | Built+tested | `DecisionService:85-87`; `Flow.decisionNeedsSanctionAuthorityApproval`. Only as strong as C3.7 |
+| C4.3 | No decision until mandatory checks finish | Built+tested | `DecisionService:85-87`; `Flow.decisionNeedsSanctionAuthorityApproval`. The checks come from C3.7 |
 | C4.4 | Recommendation, override reason, maker and checker kept | Built+tested | `DecisionService:108-117`; `Loan.overrideReasonAndRecommendationAreKeptWithTheDecision` |
-| C4.5 | Late or altered approvals not applied | Built+tested | `ApprovalService:98-110`; `Loan.expiredApprovalIsNotApplied`, `Loan.alteredApprovalPayloadIsNotApplied`. The reply is wrong: bug 1 |
+| C4.5 | Late or altered approvals not applied | Built+tested | `ApprovalService:98-110`; `Loan.expiredApprovalIsNotApplied`, `Loan.alteredApprovalPayloadIsNotApplied`, `Loan.approvingAnExpiredRequestIsNotReportedAsDone` |
 | C4.6 | Pre-sanction check report for the sanction file | Designed only | PDF report in `02-arch:73,188`. No endpoint returns the decision record |
 | C4.7 | Sanction date is before disbursement | Out of scope (bank's job) | Needs the disbursement date from the CBS |
 | C5.1 | Advocate's verification or title opinion captured | Missing | `04-checks:50` lists "property papers" as a desk check, with no advocate opinion |
@@ -118,20 +118,19 @@ Command: `cd services/api && ./gradlew test -Pintegration`, with `--continue` so
 | --- | --- | --- | --- | --- |
 | `main` before changes, unit | 226 | 226 | 0 | 0 |
 | `main` before changes, integration | 13 | 13 | 0 | 0 |
-| With the new tests, unit | 233 | 233 | 0 | 0 |
-| With the new tests, integration | 34 | 32 | **2** | 0 |
-| **With the new tests, total** | **267** | **265** | **2** | **0** |
+| With the new tests, before the fixes | 267 | 265 | **2** | 0 |
+| With the fixes, unit | 233 | 233 | 0 | 0 |
+| With the fixes, integration | 39 | 39 | 0 | 0 |
+| **With the fixes, total** | **272** | **272** | **0** | **0** |
 
 200 of the unit tests are repeats of one random-id test (`PiiTest.randomIdsAndHashesNeverFlagged`).
 
-This change adds 28 tests and no production code. They cover: KYC mismatch and inactive PAN, every adverse bureau alert, the 12-month lookback, expired and wrong-purpose consent, provider not enabled, the five-attempt limit, thin files, PII-read logging, override reasons, expired and altered approvals, decision roles, suspended banks, each loan type, the AA refusal, and the KYC sandbox and CIBIL stub adapters.
+This change adds 33 tests. They cover: KYC mismatch and inactive PAN, every adverse bureau alert, the 12-month lookback, expired and wrong-purpose consent, provider not enabled, the five-attempt limit, thin files, PII-read logging, override reasons, expired and altered approvals, decision roles, suspended banks, each loan type, the KYC sandbox and CIBIL stub adapters, bank-set checks, and what happens to a case when consent is withdrawn.
 
-## 4. Bugs found
+## 4. Bugs found and fixed
 
-Both tests are left failing on purpose, so CI stays red on this branch until the bugs are fixed.
-
-1. **Approving an expired request returns `{"status":"DONE"}`.** Nothing is sanctioned: the request becomes `EXPIRED` and the case goes back to the officer. The sanction authority is told it worked. Cause: `ApprovalService:98-103` returns normally and `ApiController:200-203` always answers `DONE`. Rejecting takes the same path. Test: `Loan.approvingAnExpiredRequestIsNotReportedAsDone`.
-2. **Withdrawing consent part-way strands the case.** If one check has succeeded and the rest are cancelled, the case stays `IN_PROGRESS` with nothing left to run, so it can never be decided or closed. `CaseService:83` says a case is ready once every mandatory check is terminal, and `02-arch` section 4 expects `Withdrawn`. Cause: `ConsentService.withdraw` never calls `CaseService.reevaluate`. Test: `Loan.withdrawalAfterPartialCompletionDoesNotStrandTheCase`.
+1. **Approving an expired request returned `{"status":"DONE"}`** although nothing was sanctioned. Approving or rejecting an expired request now returns 409 `APPROVAL_EXPIRED`. The expiry is still recorded and the case still goes back to the officer. Test: `Loan.approvingAnExpiredRequestIsNotReportedAsDone`.
+2. **Withdrawing consent part-way stranded the case** in `IN_PROGRESS` with nothing left to run. A case that loses a mandatory check now ends as `WITHDRAWN`, as `02-arch` section 4 describes, and its remaining checks are cancelled. Going on needs a new case with new consent. Losing only an optional check does not end the case. Tests: `Loan.withdrawalAfterPartialCompletionDoesNotStrandTheCase`, `Loan.endedCaseRunsNoFurtherChecks`, `Loan.losingOnlyAnOptionalCheckDoesNotEndTheCase`.
 
 ## 5. Regulatory claims in the PDF
 
@@ -179,7 +178,7 @@ Ranking is my judgement: first what could lead to a wrong sanction, then what bl
 
 | # | Gap | Why it matters | Rows |
 | --- | --- | --- | --- |
-| 1 | **The officer chooses the checks, and skipping one is not flagged.** I opened a case for a synthetic borrower whose bureau file has a suit filed, with one optional PAN check and no bureau check. The app recommended `APPROVE`, `ALL_CHECKS_CLEAR` | The maker can remove the check that would have caught the problem. The checker sees a clean recommendation | C3.7, C4.3 |
+| 1 | **Fixed in this PR: the officer chose the checks, and skipping one was not flagged.** A synthetic borrower with a suit filed got `APPROVE`, `ALL_CHECKS_CLEAR` when the bureau check was left out. Now the bank sets the checks for each loan type, with a second administrator approving | **Still to do:** each bank must set its list. Until it sets one, clear results give `REFER` with `NO_CHECK_POLICY`, never `APPROVE` | C3.7, C4.3 |
 | 2 | **No real bureau, KYC, Aadhaar or AA connection** | No live borrower can be verified; production banks are blocked from the sandbox adapters | C3.2, C1.1, C1.2 |
 | 3 | **No sanction limits by amount or product** | Any sanction authority can approve any loan, and the case does not even hold the amount | C4.2 |
 | 4 | **No sanctions, watch-list or AML screening** | RBI requires it of UCBs, and it is not in our design | C1.7 |
@@ -187,7 +186,7 @@ Ranking is my judgement: first what could lead to a wrong sanction, then what bl
 | 6 | **No income, repayment or other-loan check** | Inflated income and undisclosed loans go unseen | C3.3-C3.6, C3.8 |
 | 7 | **No collateral checks: title, valuation, RC, invoice, insurance** | Housing, vehicle and secured business loans are not covered | C5.1, C7.1, C7.2, HOU, VEH |
 | 8 | **One individual per case: no co-applicant, guarantor, company or director** | Education and business loans cannot be modelled | BUS.3, EDU.1-EDU.3 |
-| 9 | **Cases get stuck, and an expired approval says `DONE`** | Bugs 1 and 2. Also, a bureau timeout sets `OUTCOME_UNKNOWN`, and there is no way to reconcile it, so a case where that check is mandatory can never be decided | C3.9, C4.5 |
+| 9 | **A bureau timeout strands the case.** It sets `OUTCOME_UNKNOWN`, and nothing can reconcile it | A case where that check is mandatory can never be decided | C3.9 |
 | 10 | **No sanction-file report, audit export or outside copy of the audit trail** | The bank cannot hand an inspector the evidence | C4.6, C10.2, C12.4 |
 
-Gap 1 was reproduced with a temporary test that is not committed, because the app has no rule yet to test against. The cause is visible in `RecommendationEngine:38-44,64`: an optional or absent check adds no reason.
+Gap 1 is covered by `Loan.clearResultsAreReferredWhileTheBankHasNoPolicy` and `Loan.officerCannotSkipOrDowngradeARequiredCheck`.
