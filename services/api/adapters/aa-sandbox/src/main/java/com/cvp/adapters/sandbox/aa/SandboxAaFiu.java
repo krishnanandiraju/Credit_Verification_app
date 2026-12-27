@@ -18,7 +18,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
-/** SYNTHETIC. VUA starting "pending" returns Pending (async path); otherwise one fixed statement. */
+/** SYNTHETIC. VUA starting "pending" returns Pending, then succeeds on the first poll; otherwise one fixed statement. */
 public final class SandboxAaFiu implements AccountAggregatorFiu {
 
     @Override
@@ -47,6 +47,15 @@ public final class SandboxAaFiu implements AccountAggregatorFiu {
         if (req.customerVua().startsWith("pending")) {
             return new AdapterResult.Pending<>(new VendorRef(handle), Duration.ofMinutes(5));
         }
+        return approved(handle);
+    }
+
+    @Override
+    public AdapterResult<AaResult> poll(TenantContext tenant, ResolvedCredentials credentials, VendorRef ref, AaConsentRequest req) {
+        return approved(ref.value());
+    }
+
+    private static AdapterResult<AaResult> approved(String handle) {
         AaResult r = new AaResult(handle, "ACTIVE", List.of(new AaResult.Statement("SBX-FIP", "XXXXXX1234", "SAVINGS",
                 BigDecimal.valueOf(55_000), 1, BigDecimal.valueOf(12_500))));
         return new AdapterResult.Success<>(r, RawPayload.json("{\"synthetic\":true}"), new VendorRef(handle));

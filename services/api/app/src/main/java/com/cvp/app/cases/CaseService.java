@@ -23,7 +23,7 @@ public class CaseService {
 
     public record CheckView(UUID id, String kind, String provider, String purpose, boolean mandatory, String status,
                             int attempts, String lastErrorClass, String lastErrorMessage, String vendorRef, String rawSha256,
-                            Instant completedAt) {}
+                            Instant completedAt, String actionUrl) {}
 
     public record CaseView(UUID id, UUID applicantId, String product, String status, Instant createdAt, List<CheckView> checks) {}
 
@@ -70,12 +70,13 @@ public class CaseService {
         if (cases.isEmpty()) throw new NotFoundException("case");
         var checks = jdbc.query("""
                 SELECT id, kind, provider, purpose, mandatory, status, attempts, last_error_class, last_error_msg, vendor_ref,
-                       raw_sha256, completed_at
+                       raw_sha256, completed_at, action_url
                 FROM verification_check WHERE case_id = ? ORDER BY kind, provider""", (rs, i) -> new CheckView(
                 rs.getObject("id", UUID.class), rs.getString("kind"), rs.getString("provider"), rs.getString("purpose"),
                 rs.getBoolean("mandatory"), rs.getString("status"), rs.getInt("attempts"), rs.getString("last_error_class"),
                 rs.getString("last_error_msg"), rs.getString("vendor_ref"), rs.getString("raw_sha256"),
-                rs.getTimestamp("completed_at") == null ? null : rs.getTimestamp("completed_at").toInstant()), id);
+                rs.getTimestamp("completed_at") == null ? null : rs.getTimestamp("completed_at").toInstant(),
+                "REQUESTED".equals(rs.getString("status")) ? rs.getString("action_url") : null), id);
         CaseView c = cases.getFirst();
         return new CaseView(c.id(), c.applicantId(), c.product(), c.status(), c.createdAt(), checks);
     }

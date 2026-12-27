@@ -50,6 +50,8 @@ public final class RecommendationEngine {
                     else {
                         if (k.nameMatchScore() < p.nameMatchMin()) refer.add("KYC_NAME_MISMATCH");
                         if ("INOPERATIVE".equalsIgnoreCase(k.status())) refer.add("PAN_INOPERATIVE");
+                        if (Boolean.FALSE.equals(k.dobMatch())) refer.add("KYC_DOB_MISMATCH");
+                        if (k.event() != null) refer.add("PAN_MARKED_" + k.event());
                     }
                 }
                 case null, default -> { }

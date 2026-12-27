@@ -9,4 +9,7 @@ include(
     "adapters:aadhaar-sandbox",
     "adapters:aa-sandbox",
     "adapters:sms-sandbox",
+    "adapters:kyc-protean",
+    "adapters:aa-setu",
+    "tools:provider-simulator",
 )

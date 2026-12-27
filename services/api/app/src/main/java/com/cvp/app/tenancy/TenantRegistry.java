@@ -22,4 +22,10 @@ public class TenantRegistry {
                         DeploymentEnvironment.valueOf(rs.getString(3)), "ACTIVE".equals(rs.getString(4)), rs.getString(5)),
                 id.value()).stream().findFirst();
     }
+
+    /** Sign-in address for a bank's short code; empty unless the bank is active and has its own realm. */
+    public Optional<String> issuerForCode(String code) {
+        return jdbc.query("SELECT oidc_issuer FROM tenant WHERE upper(code) = upper(?) AND status = 'ACTIVE' AND oidc_issuer IS NOT NULL",
+                (rs, i) -> rs.getString(1), code).stream().findFirst();
+    }
 }

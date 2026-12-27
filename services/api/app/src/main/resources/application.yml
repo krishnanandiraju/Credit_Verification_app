@@ -42,6 +42,16 @@ management:
 cvp:
   crypto:
     dev-master-key: ${CVP_DEV_MASTER_KEY:}
+  providers:
+    # Demos and tests only: replaces provider sandboxes with tools/provider-simulator.
+    simulator-url: ${CVP_PROVIDERS_SIMULATOR_URL:}
+    protean:
+      uat: https://121.240.36.237
+      production: https://opvapi.egov-nsdl.com
+    setu:
+      sandbox: https://fiu-sandbox.setu.co
+      production: https://fiu.setu.co
+      login: https://orgservice-prod.setu.co/v1/users/login
 
 logging:
   level:

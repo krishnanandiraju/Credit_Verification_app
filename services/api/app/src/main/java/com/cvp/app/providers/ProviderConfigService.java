@@ -8,6 +8,7 @@ import com.cvp.app.web.BusinessRuleException;
 import com.cvp.core.adapter.ProviderId;
 import com.cvp.core.tenancy.DeploymentEnvironment;
 import com.cvp.core.tenancy.TenantContext;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,7 +50,9 @@ public class ProviderConfigService implements ApprovalHandler {
     @Transactional
     public UUID propose(ProviderId provider, DeploymentEnvironment env, boolean enabled) {
         validate(provider, env, enabled);
-        return approvals.propose(TYPE, provider.name(), Map.of("provider", provider.name(), "environment", env.name(), "enabled", enabled));
+        Map<String, Object> payload = new HashMap<>(Map.of("provider", provider.name(), "environment", env.name(), "enabled", enabled));
+        if (enabled && !provider.synthetic()) payload.put("credentialId", testedCredential(provider, env, null));
+        return approvals.propose(TYPE, provider.name(), payload);
     }
 
     @Override
@@ -59,13 +62,19 @@ public class ProviderConfigService implements ApprovalHandler {
         DeploymentEnvironment env = DeploymentEnvironment.valueOf((String) p.get("environment"));
         boolean enabled = (Boolean) p.get("enabled");
         validate(provider, env, enabled);
+        // The checker approves one exact version; if it was replaced since, they must look again.
+        String credentialId = enabled && !provider.synthetic() ? testedCredential(provider, env, (String) p.get("credentialId")) : null;
         jdbc.update("""
-                INSERT INTO provider_config (tenant_id, provider, environment, enabled, updated_by)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO provider_config (tenant_id, provider, environment, enabled, credential_ref, credential_fingerprint, updated_by)
+                VALUES (?, ?, ?, ?, ?, (SELECT fingerprint FROM provider_credential WHERE id = ?::uuid), ?)
                 ON CONFLICT (tenant_id, provider) DO UPDATE
                 SET environment = EXCLUDED.environment, enabled = EXCLUDED.enabled,
+                    credential_ref = EXCLUDED.credential_ref, credential_fingerprint = EXCLUDED.credential_fingerprint,
                     updated_by = EXCLUDED.updated_by, updated_at = now()""",
-                t.tenantId().value(), provider.name(), env.name(), enabled, maker + "/" + t.actor());
+                t.tenantId().value(), provider.name(), env.name(), enabled, credentialId, credentialId, maker + "/" + t.actor());
+        // Wipe every version that is no longer in use, or all of them when the provider is switched off.
+        jdbc.update("UPDATE provider_credential SET values_enc = NULL WHERE provider = ? AND values_enc IS NOT NULL AND id IS DISTINCT FROM ?::uuid",
+                provider.name(), credentialId);
         audit.append("PROVIDER_CONFIG_CHANGED", "provider_config", provider.name(),
                 Map.of("environment", env.name(), "enabled", enabled, "approvalId", approvalId));
     }
@@ -80,6 +89,31 @@ public class ProviderConfigService implements ApprovalHandler {
         if (!adapter.supportedEnvironments().contains(env)) {
             throw new BusinessRuleException("ENVIRONMENT_UNSUPPORTED", provider + " does not support " + env);
         }
+        if (!environmentAllowed(t.environment(), provider, env)) {
+            throw new BusinessRuleException("ENVIRONMENT_MISMATCH", "a " + t.environment() + " bank cannot use the provider's " + env + " environment");
+        }
+    }
+
+    /** Live banks use live providers only, and test banks can never reach a live provider. */
+    public static boolean environmentAllowed(DeploymentEnvironment bank, ProviderId provider, DeploymentEnvironment env) {
+        return provider.synthetic() || (bank == DeploymentEnvironment.PRODUCTION) == (env == DeploymentEnvironment.PRODUCTION);
+    }
+
+    /** The newest saved version, which must have passed its test. expected: the version the checker was shown. */
+    private String testedCredential(ProviderId provider, DeploymentEnvironment env, String expected) {
+        var rows = jdbc.queryForList("SELECT id, environment, last_test_ok FROM provider_credential WHERE provider = ? AND values_enc IS NOT NULL "
+                + "ORDER BY created_at DESC LIMIT 1 FOR UPDATE", provider.name());
+        if (rows.isEmpty() || !env.name().equals(rows.getFirst().get("environment"))) {
+            throw new BusinessRuleException("CREDENTIALS_MISSING", "save credentials for " + provider + " in " + env + " first");
+        }
+        String id = rows.getFirst().get("id").toString();
+        if (expected != null && !expected.equals(id)) {
+            throw new BusinessRuleException("CREDENTIALS_CHANGED", "the credentials were replaced after this request; reject it and ask again");
+        }
+        if (!Boolean.TRUE.equals(rows.getFirst().get("last_test_ok"))) {
+            throw new BusinessRuleException("CONNECTION_NOT_TESTED", "the connection test must pass before going live");
+        }
+        return id;
     }
 
     @Transactional(readOnly = true)

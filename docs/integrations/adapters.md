@@ -45,10 +45,10 @@ enum ErrorClass { RETRYABLE, AUTH, INVALID_INPUT, NO_RECORD, CONSENT, VENDOR_DOW
 | Bureau: Experian | Same | [K, unverified] | **[VENDOR] blocked** |
 | Bureau: Equifax | Same | [K, unverified] | **[VENDOR] blocked** |
 | Bureau: CRIF High Mark | Same | [K, unverified] | **[VENDOR] blocked** |
-| KYC aggregator | Pick a vendor; sign contract; sandbox API key | API key / OAuth client credentials [K] | **[VENDOR] vendor not chosen** |
-| PAN direct (Protean/NSDL) | Entity registration with Protean; usually only for eligible entities | Signed requests with a registered certificate [K] | **[VENDOR] likely via aggregator instead** |
+| KYC aggregator | Pick a vendor; sign contract; sandbox API key | API key / OAuth client credentials [K] | **[VENDOR] vendor not chosen** (PAN is now direct, next row) |
+| PAN direct (Protean/NSDL) | Entity registration with Protean; usually only for eligible entities | Signed requests with a registered certificate [K] | **Built from the public V1.2 document, not yet run against Protean.** See `provider-onboarding.md` |
 | Aadhaar auth/eKYC | Bank's or StCB's AUA/KUA licence + ASA, or a licensed sub-AUA route; UIDAI pre-production access | Signed Auth XML (HSM), licence keys [K] | **[VENDOR] blocked; depends on bank** |
-| Account Aggregator | Bank registered as FIU with an AA (via Sahamati onboarding); FIU TSP contract or direct certification | JWS-signed requests, ECDH key exchange for FI data [K] | **[VENDOR] blocked** |
+| Account Aggregator | Bank registered as FIU with an AA (via Sahamati onboarding); FIU TSP contract or direct certification | JWS-signed requests, ECDH key exchange for FI data [K] | **Built for Setu from its public docs, not yet run against Setu.** See `provider-onboarding.md` |
 | SMS | DLT entity + headers + templates per bank | API key [K] | **[VENDOR]** |
 
 ## 4. Sandbox twins (buildable now)

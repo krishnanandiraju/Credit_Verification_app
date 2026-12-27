@@ -79,7 +79,8 @@ public class ConsentService {
                 UPDATE verification_check vc SET status = 'CANCELLED', last_error_class = 'CONSENT',
                        last_error_msg = 'consent withdrawn', updated_at = now()
                 FROM verification_case k
-                WHERE vc.case_id = k.id AND k.applicant_id = ? AND vc.status IN ('PENDING', 'FAILED_RETRYABLE')
+                WHERE vc.case_id = k.id AND k.applicant_id = ? AND (vc.status IN ('PENDING', 'FAILED_RETRYABLE')
+                       OR (vc.kind = 'ACCOUNT_AGGREGATOR' AND vc.status = 'REQUESTED'))
                   AND vc.kind = ANY (?::text[])""", c.applicantId(), pgArray(c.dataSources()));
         audit.append("CONSENT_WITHDRAWN", "consent", consentId, Map.of("checksCancelled", cancelled));
         return cancelled;

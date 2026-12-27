@@ -1,0 +1,28 @@
+:root { color-scheme: light; --ink: #16211d; --muted: #55635d; --line: #d5ddd9; --brand: #0b5d48; --ok: #0b5d48; --bad: #a3271b; --warn: #7a4b00; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: #f5f8f6; }
+header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1rem 1.5rem; background: #fff; border-bottom: 1px solid var(--line); }
+header p { margin: 0 0 0 auto; color: var(--muted); }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
+h3 { font-size: 1rem; margin: 0; }
+main { max-width: 52rem; margin: 0 auto; padding: 0 1.5rem 4rem; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; margin: .75rem 0; }
+.card > header { padding: 0; border: 0; background: none; justify-content: space-between; }
+.state { font-size: .875rem; font-weight: 600; color: var(--muted); }
+.state.live, .good { color: var(--ok); }
+.bad { color: var(--bad); }
+.meta { color: var(--muted); font-size: .9rem; margin: .35rem 0; }
+.meta.warn { color: var(--warn); }
+label { display: block; margin: .75rem 0; font-weight: 600; font-size: .9rem; }
+input, select { display: block; width: 100%; margin-top: .25rem; padding: .55rem; font: inherit; border: 1px solid #93a19b; border-radius: 6px; background: #fff; }
+button { font: inherit; font-weight: 600; padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; }
+button.quiet { background: #fff; color: var(--brand); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }
+.actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
+summary { cursor: pointer; font-weight: 600; color: var(--brand); margin-top: .75rem; }
+#notice { padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+#approvals ul, #waiting { padding: 0; list-style: none; }
+#waiting li { padding: .5rem 0; border-bottom: 1px solid var(--line); }

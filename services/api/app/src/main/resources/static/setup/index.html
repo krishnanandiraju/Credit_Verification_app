@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect providers</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<header>
+  <h1>Connect providers</h1>
+  <p id="who"></p>
+  <button id="signout" class="quiet" hidden>Sign out</button>
+</header>
+<main>
+  <p id="notice" role="status" hidden></p>
+  <section id="signin" hidden>
+    <h2>Sign in</h2>
+    <p>Use the account your bank gave you. Only bank administrators can connect providers.</p>
+    <label>Bank code <input id="bank" autocomplete="organization" maxlength="20"></label>
+    <button id="signin-go">Sign in</button>
+  </section>
+  <div id="app" hidden>
+    <section id="approvals" hidden>
+      <h2>Waiting for a second administrator</h2>
+      <ul></ul>
+    </section>
+    <section>
+      <h2>Ready to connect</h2>
+      <div id="ready"></div>
+    </section>
+    <section id="waiting-section">
+      <h2>Waiting for the provider</h2>
+      <p>These need the provider's specification first. We will not ask for credentials until then.</p>
+      <ul id="waiting"></ul>
+    </section>
+    <section id="practice-section">
+      <h2>Practice data</h2>
+      <p>Made-up results for training. Not available to a live bank.</p>
+      <div id="practice"></div>
+    </section>
+  </div>
+</main>
+<script src="setup.js" type="module"></script>
+</body>
+</html>

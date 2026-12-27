@@ -7,6 +7,9 @@ Spring Boot 3.5 / Java 21 modular monolith. Gradle multi-project.
 | `platform-core` | Pure Java, no Spring. Adapter contract and ports (bureau, KYC, Aadhaar, AA, SMS), tenancy types, `FieldCipher` (AES-256-GCM, per-tenant DEK, AAD = tenant+field), `BlindIndex`, `ConsentGate`, `AuditChain` + `CanonicalJson`, `PiiMasker`, `Verhoeff`. |
 | `app` | Spring Boot app: Flyway schema with RLS, tenant binding, audit service, applicants, consent, cases, `CheckRunner`, REST API, OIDC resource server. |
 | `adapters/*-sandbox` | Deterministic synthetic providers. Refused for production tenants. |
+| `adapters/kyc-protean` | PAN verification on the bank's Protean registration. Built from Protean's public document; not yet run against Protean. |
+| `adapters/aa-setu` | Bank statements through Setu's Account Aggregator gateway. Built from Setu's public docs; not yet run against Setu. |
+| `tools/provider-simulator` | Synthetic Protean and Setu servers for tests and demos. Not a dependency of the app. |
 | `adapters/bureau-cibil` | **[VENDOR] stub.** No wire format invented; every call fails `NOT_CONFIGURED` until the onboarding kit arrives. |
 
 ## Run tests
@@ -38,6 +41,8 @@ Kubernetes: `deploy/helm/cvp-api` (pre-upgrade migration Job runs Flyway as owne
 5. **Audit**: every write and every PII read appends to a per-tenant SHA-256 chain in the same transaction. App role has INSERT/SELECT only; a trigger blocks UPDATE/DELETE/TRUNCATE even for the owner; `GET /api/v1/audit/verify` recomputes the chain. Audit details reject PII.
 6. **Keys**: `prod` profile refuses to start with the dev key provider.
 7. **Maker-checker**: provider config changes and case decisions apply only after a *different* user with the checker role approves (service rule + DB CHECK). One pending request per item; 72 h expiry; payload hash re-checked on approval.
+   A real provider can go live only with credentials that passed a connection test, and the approval covers that exact version.
+   Live banks can use only live provider environments, and test banks can never use them.
 8. **Decisions**: the engine only recommends (placeholder thresholds, `RecommendationEngine.Policy`). Overriding it requires reason codes. A sanction authority approves; rejection returns the case to the officer.
 9. **Aadhaar (ADR-0005)**: number used for the AUA call only, wiped after, never stored or audited; raw response not stored; applicant keeps last 4 + AUA reference.
 10. **Identity**: tokens must come from a configured realm (`cvp.security.realms[n].issuer/jwk-set-uri`), carry audience `cvp-api`, and match the tenant's pinned `oidc_issuer`. Production tenants must have an issuer pinned.
@@ -58,6 +63,10 @@ Kubernetes: `deploy/helm/cvp-api` (pre-upgrade migration Job runs Flyway as owne
 | GET | `/api/v1/cases/{id}/recommendation` | officer / auditor / sanction_authority |
 | POST | `/api/v1/cases/{id}/decision` (maker; 202 + approvalId) | credit_officer |
 | PUT | `/api/v1/admin/providers/{provider}` (maker; 202 + approvalId) | bank_admin |
+| GET | `/api/v1/admin/providers` (status and form fields, never secrets) | bank_admin |
+| PUT | `/api/v1/admin/providers/{provider}/credentials` (write-only) | bank_admin |
+| POST | `/api/v1/admin/providers/{provider}/test` | bank_admin |
+| POST | `/api/v1/cases/{caseId}/checks/{checkId}/refresh` (Account Aggregator) | credit_officer |
 | GET | `/api/v1/approvals?status=PENDING` | bank_admin / sanction_authority / auditor |
 | POST | `/api/v1/approvals/{id}/approve` · `/reject` (checker ≠ maker) | bank_admin for provider config, sanction_authority for decisions |
 | GET | `/api/v1/audit/verify` | auditor |
@@ -66,12 +75,14 @@ Kubernetes: `deploy/helm/cvp-api` (pre-upgrade migration Job runs Flyway as owne
 
 `0000F` no record · `1111F` thin file · `2222F` suit filed + written off · `8888F` auth failure · `9999F` timeout (outcome unknown) · anything else: deterministic score 300-900.
 KYC: `0000F` invalid, `5555F` inoperative. Aadhaar: OTP `123456`. AA: VUA starting `pending` returns async.
+Real adapters against the simulator: fixtures are listed in `ProviderSimulator`.
 
 ## Not built yet (next)
 
 - KMS/HSM key provider and secret-store vault (blocked on cloud choice, ADR-0002)
 - Keycloak production setup (HA, own DB, realm-per-bank provisioning, WebAuthn), branch-scoped ABAC
-- AA consent webhook, PDF reports, bank-configurable decision policy
+- PDF reports, bank-configurable decision policy
 - Hourly audit anchoring to WORM storage; retention/erasure jobs
 - ArchUnit module-boundary tests; PII-in-logs CI check; ingress/TLS in the chart
-- Every real vendor adapter (needs onboarding kits)
+- Bureau, Aadhaar and SMS adapters (need onboarding kits)
+- Screens for officers: today only provider setup has a screen, everything else is API only
