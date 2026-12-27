@@ -6,6 +6,10 @@ public enum ProviderId {
     BUREAU_EXPERIAN(Kind.BUREAU, false),
     BUREAU_EQUIFAX(Kind.BUREAU, false),
     BUREAU_CRIF(Kind.BUREAU, false),
+    /** Protean (formerly NSDL e-Gov) Online PAN Verification, on the bank's own registration. */
+    KYC_PROTEAN_PAN(Kind.KYC, false),
+    /** Setu Account Aggregator gateway (FIU side), on the bank's own FIU registration. */
+    AA_SETU(Kind.ACCOUNT_AGGREGATOR, false),
     BUREAU_SANDBOX(Kind.BUREAU, true),
     KYC_SANDBOX(Kind.KYC, true),
     AADHAAR_SANDBOX(Kind.AADHAAR, true),

@@ -1,5 +1,6 @@
 package com.cvp.core.adapter;
 
+import com.cvp.core.tenancy.DeploymentEnvironment;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -14,7 +15,15 @@ public final class ResolvedCredentials implements AutoCloseable {
     private final Map<String, byte[]> values;
     private boolean closed;
 
+    private final DeploymentEnvironment environment;
+
     public ResolvedCredentials(Map<String, byte[]> values) {
+        this(values, null);
+    }
+
+    /** environment: the provider environment these credentials belong to. */
+    public ResolvedCredentials(Map<String, byte[]> values, DeploymentEnvironment environment) {
+        this.environment = environment;
         this.values = new HashMap<>();
         values.forEach((k, v) -> this.values.put(k, v.clone()));
     }
@@ -27,6 +36,11 @@ public final class ResolvedCredentials implements AutoCloseable {
         if (closed) throw new IllegalStateException("credentials already wiped");
         byte[] v = values.get(key);
         return v == null ? Optional.empty() : Optional.of(new String(v, StandardCharsets.UTF_8).toCharArray());
+    }
+
+    /** Provider environment to call; empty for synthetic providers. */
+    public Optional<DeploymentEnvironment> environment() {
+        return Optional.ofNullable(environment);
     }
 
     public boolean has(String key) {

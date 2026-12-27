@@ -1,12 +1,16 @@
 package com.cvp.app.config;
 
+import java.net.URI;
 import java.util.Collection;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -35,6 +39,28 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 @EnableMethodSecurity
 @ConditionalOnWebApplication
 public class SecurityConfig {
+
+    /** The setup screen: static files and the bank's sign-in address. No data; every API call needs a token. */
+    @Bean
+    @Order(1)
+    SecurityFilterChain setupScreen(HttpSecurity http, SecurityProperties props) throws Exception {
+        String signIn = props.realms().stream().map(r -> origin(r.issuer())).distinct().collect(Collectors.joining(" "));
+        http.securityMatcher("/setup/**")
+                .csrf(c -> c.disable()) // GET only, no cookies
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/setup/**").permitAll().anyRequest().denyAll())
+                .headers(h -> h
+                        .contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; script-src 'self'; style-src 'self'; "
+                                + "connect-src 'self' " + signIn + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                        .httpStrictTransportSecurity(hs -> hs.includeSubDomains(true).maxAgeInSeconds(31536000)));
+        return http.build();
+    }
+
+    private static String origin(String url) {
+        URI u = URI.create(url);
+        return u.getScheme() + "://" + u.getRawAuthority();
+    }
 
     @Bean
     SecurityFilterChain api(HttpSecurity http, SecurityProperties props) throws Exception {

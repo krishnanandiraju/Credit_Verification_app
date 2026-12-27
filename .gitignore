@@ -29,3 +29,5 @@ secrets/
 *.tfvars
 !*.tfvars.example
 .claude/settings.local.json
+# Demo certificate and key
+deploy/local/demo/

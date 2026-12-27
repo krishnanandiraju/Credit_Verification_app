@@ -26,6 +26,20 @@ services:
       - ./keycloak:/opt/keycloak/data/import:ro
     ports: ["8081:8081"]
 
+  # Stand-in for Protean and Setu so the setup screen can be shown without a bank. Synthetic data only.
+  # Run ./make-demo-cert.sh first.
+  provider-simulator:
+    build:
+      context: ../../services/api
+      dockerfile: Dockerfile.simulator
+    environment:
+      PUBLIC_URL: http://provider-simulator:9090
+      PROTEAN_CERT_FILE: /demo/signing-certificate.pem
+    volumes:
+      - ./demo/signing-certificate.pem:/demo/signing-certificate.pem:ro
+    # Also reachable by the browser: add "127.0.0.1 provider-simulator" to your hosts file to open consent links.
+    ports: ["9090:9090"]
+
   api:
     build: ../../services/api
     depends_on:
@@ -43,5 +57,6 @@ services:
       CVP_SECURITY_REALMS_0_ISSUER: http://localhost:8081/realms/sucb
       CVP_SECURITY_REALMS_0_JWKSETURI: http://keycloak:8081/realms/sucb/protocol/openid-connect/certs
       # Dev-only key. The prod profile refuses to start without a KMS provider.
+      CVP_PROVIDERS_SIMULATOR_URL: http://provider-simulator:9090
       CVP_DEV_MASTER_KEY: bG9jYWwtZGV2LW1hc3Rlci1rZXktMzItYnl0ZXMhISE=
     ports: ["8080:8080"]

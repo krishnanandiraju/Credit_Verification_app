@@ -14,6 +14,8 @@ dependencies {
     implementation(project(":adapters:aadhaar-sandbox"))
     implementation(project(":adapters:aa-sandbox"))
     implementation(project(":adapters:sms-sandbox"))
+    implementation(project(":adapters:kyc-protean"))
+    implementation(project(":adapters:aa-setu"))
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
@@ -25,6 +27,7 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
+    testImplementation(project(":tools:provider-simulator"))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.testcontainers:junit-jupiter")

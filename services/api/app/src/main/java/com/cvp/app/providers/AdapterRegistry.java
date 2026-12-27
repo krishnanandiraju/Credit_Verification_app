@@ -1,6 +1,8 @@
 package com.cvp.app.providers;
 
+import com.cvp.adapters.aa.setu.SetuAaAdapter;
 import com.cvp.adapters.bureau.cibil.CibilBureauAdapter;
+import com.cvp.adapters.kyc.protean.ProteanPanAdapter;
 import com.cvp.adapters.sandbox.aa.SandboxAaFiu;
 import com.cvp.adapters.sandbox.aadhaar.SandboxAadhaarProvider;
 import com.cvp.adapters.sandbox.bureau.SandboxBureauAdapter;
@@ -18,9 +20,9 @@ import org.springframework.stereotype.Component;
 public class AdapterRegistry {
     private final Map<ProviderId, ExternalCheckAdapter<?, ?>> adapters = new EnumMap<>(ProviderId.class);
 
-    public AdapterRegistry() {
+    public AdapterRegistry(ProteanPanAdapter proteanPan, SetuAaAdapter setuAa) {
         List.<ExternalCheckAdapter<?, ?>>of(new SandboxBureauAdapter(), new CibilBureauAdapter(), new SandboxKycProvider(),
-                        new SandboxAadhaarProvider(), new SandboxAaFiu(), new SandboxSmsGateway())
+                        new SandboxAadhaarProvider(), new SandboxAaFiu(), new SandboxSmsGateway(), proteanPan, setuAa)
                 .forEach(a -> adapters.put(a.provider(), a));
     }
 

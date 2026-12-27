@@ -9,6 +9,8 @@ import com.cvp.app.cases.CaseService;
 import com.cvp.app.checks.CheckRunner;
 import com.cvp.app.consent.ConsentService;
 import com.cvp.app.providers.ProviderConfigService;
+import com.cvp.app.providers.ProviderSetupService;
+import com.cvp.core.adapter.ConnectionTestResult;
 import com.cvp.core.adapter.ProviderId;
 import com.cvp.core.consent.ConsentPurpose;
 import com.cvp.core.consent.ConsentRecord;
@@ -60,6 +62,13 @@ public class ApiController {
 
     public record ProviderSetting(@NotNull DeploymentEnvironment environment, boolean enabled) {}
 
+    public record ProviderCredentials(@NotNull DeploymentEnvironment environment, @NotEmpty @Size(max = 20) Map<String, String> values) {
+        @Override
+        public String toString() {
+            return "ProviderCredentials[" + environment + ", redacted]";
+        }
+    }
+
     public record Created(UUID id) {}
 
     public record AadhaarOtpRequest(@NotBlank @Pattern(regexp = "[2-9][0-9]{11}") String aadhaarNumber) {
@@ -90,9 +99,12 @@ public class ApiController {
     private final AuditService audit;
     private final ApprovalService approvals;
     private final DecisionService decisions;
+    private final ProviderSetupService setup;
 
     public ApiController(ApplicantService applicants, ConsentService consents, CaseService cases, CheckRunner checks,
-                         ProviderConfigService providers, AuditService audit, ApprovalService approvals, DecisionService decisions) {
+                         ProviderConfigService providers, AuditService audit, ApprovalService approvals, DecisionService decisions,
+                         ProviderSetupService setup) {
+        this.setup = setup;
         this.approvals = approvals;
         this.decisions = decisions;
         this.applicants = applicants;
@@ -150,10 +162,36 @@ public class ApiController {
         return checks.run(caseId, checkId);
     }
 
+    /** Moves an Account Aggregator check forward: asks whether the applicant approved and fetches the data. */
+    @PostMapping("/cases/{caseId}/checks/{checkId}/refresh")
+    @PreAuthorize(Roles.OFFICER)
+    public CheckRunner.RunOutcome refreshCheck(@PathVariable UUID caseId, @PathVariable UUID checkId) {
+        return checks.refresh(caseId, checkId);
+    }
+
     @GetMapping(value = "/cases/{caseId}/checks/{checkId}/result", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(Roles.OFFICER_OR_AUDITOR)
     public String checkResult(@PathVariable UUID caseId, @PathVariable UUID checkId) {
         return checks.result(caseId, checkId);
+    }
+
+    @GetMapping("/admin/providers")
+    @PreAuthorize(Roles.ADMIN)
+    public List<ProviderSetupService.ProviderView> listProviders() {
+        return setup.list();
+    }
+
+    /** Write-only: the response carries a fingerprint, never the values. */
+    @PutMapping("/admin/providers/{provider}/credentials")
+    @PreAuthorize(Roles.ADMIN)
+    public ProviderSetupService.Credential saveCredentials(@PathVariable ProviderId provider, @Valid @RequestBody ProviderCredentials c) {
+        return setup.save(provider, c.environment(), c.values());
+    }
+
+    @PostMapping("/admin/providers/{provider}/test")
+    @PreAuthorize(Roles.ADMIN)
+    public ConnectionTestResult testProvider(@PathVariable ProviderId provider) {
+        return setup.test(provider);
     }
 
     /** Proposes a change; a second bank_admin must approve it (maker-checker). */
