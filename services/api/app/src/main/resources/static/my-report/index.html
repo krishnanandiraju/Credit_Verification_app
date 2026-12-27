@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My credit report</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <h1>My credit report</h1>
+    <button id="sign-out" class="quiet" hidden>Sign out</button>
+  </header>
+  <main>
+    <p id="message" role="alert" hidden></p>
+
+    <section id="signed-out" hidden>
+      <p>Get your own credit report from the bureau and download it as a PDF. Checking your own report does not lower your score.</p>
+      <button id="sign-in">Sign in</button>
+    </section>
+
+    <section id="reports" hidden>
+      <h2>Your reports</h2>
+      <ul id="report-list"></ul>
+    </section>
+
+    <form id="request" hidden>
+      <h2>Get your report</h2>
+      <p>Enter your details as they appear on your PAN card and your loan or card account.</p>
+      <label>Full name, in English <input name="fullName" autocomplete="name" maxlength="200" required></label>
+      <label>Date of birth <input name="dateOfBirth" type="date" autocomplete="bday" required></label>
+      <label>PAN <input name="pan" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10"
+        pattern="[A-Za-z]{3}[Pp][A-Za-z][0-9]{4}[A-Za-z]" title="Ten characters, for example ABCPE1234F" required></label>
+      <label>Mobile number linked to your loan or card
+        <input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10"
+          pattern="[6-9][0-9]{9}" title="Ten digits, without +91" required></label>
+      <label class="consent"><input name="consent" type="checkbox" required> <span id="notice"></span></label>
+      <button>Send OTP</button>
+    </form>
+
+    <form id="otp" hidden>
+      <h2>Enter the OTP</h2>
+      <p id="otp-help">The bureau has sent an OTP to your mobile number. It works for 10 minutes.</p>
+      <label>OTP <input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" maxlength="8" required></label>
+      <button>Get my report</button>
+      <button type="button" id="cancel-otp" class="quiet">Cancel</button>
+    </form>
+
+    <section id="official">
+      <h2>Straight from the bureaus</h2>
+      <p>By RBI rules, each bureau gives you one free full report every calendar year on its own site.</p>
+      <ul>
+        <li><a href="https://www.cibil.com/freecibilscore" target="_blank" rel="noopener noreferrer">CIBIL free report</a></li>
+        <li><a href="https://www.experian.in/" target="_blank" rel="noopener noreferrer">Experian free report</a></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

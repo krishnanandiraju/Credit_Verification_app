@@ -27,6 +27,8 @@ Keycloak runs at `localhost:8081` with realm `sucb` (synthetic bank). After the 
 `docker compose -f ../../deploy/local/docker-compose.yml exec -T postgres psql -U cvp_owner -d cvp < ../../deploy/local/seed-dev-tenant.sql`.
 Seeded users (`officer1`, `sanction1`, `admin1`, `admin2`, `auditor1`, temp password `Local-Dev-Only-1!`) must change password and enrol TOTP at first login; password grant is disabled. Tokens carry `tenant_id`, flat `roles` and audience `cvp-api`.
 
+Borrower page: `http://localhost:8080/my-report/`, user `borrower1`, same temp password (sample data only).
+
 Kubernetes: `deploy/helm/cvp-api` (pre-upgrade migration Job runs Flyway as owner via `CVP_MIGRATEONLY=true`; app pods have Flyway off and never see owner credentials; non-root, read-only root FS, NetworkPolicy, PDB, HPA, zone spread). Secrets are referenced, never created.
 
 ## Hard gates enforced server-side
@@ -41,6 +43,8 @@ Kubernetes: `deploy/helm/cvp-api` (pre-upgrade migration Job runs Flyway as owne
 8. **Decisions**: the engine only recommends (placeholder thresholds, `RecommendationEngine.Policy`). Overriding it requires reason codes. A sanction authority approves; rejection returns the case to the officer.
 9. **Aadhaar (ADR-0005)**: number used for the AUA call only, wiped after, never stored or audited; raw response not stored; applicant keeps last 4 + AUA reference.
 10. **Identity**: tokens must come from a configured realm (`cvp.security.realms[n].issuer/jwk-set-uri`), carry audience `cvp-api`, and match the tenant's pinned `oidc_issuer`. Production tenants must have an issuer pinned.
+
+11. **Own report (ADR-0008)**: only in a `CONSUMER` tenant (service rule + RLS policy), only for the signed-in person, never readable by staff roles. Deleted after six months or on request; three requests a day per person and per PAN.
 
 ## API (v1)
 
@@ -61,10 +65,16 @@ Kubernetes: `deploy/helm/cvp-api` (pre-upgrade migration Job runs Flyway as owne
 | GET | `/api/v1/approvals?status=PENDING` | bank_admin / sanction_authority / auditor |
 | POST | `/api/v1/approvals/{id}/approve` · `/reject` (checker ≠ maker) | bank_admin for provider config, sanction_authority for decisions |
 | GET | `/api/v1/audit/verify` | auditor |
+| GET | `/api/v1/me/credit-report-notice` | borrower |
+| POST / GET | `/api/v1/me/credit-reports` (request with consent / list own) | borrower |
+| POST | `/api/v1/me/credit-reports/{id}/verify` (OTP) | borrower |
+| GET | `/api/v1/me/credit-reports/{id}` · `/{id}/pdf` | borrower |
+| DELETE | `/api/v1/me/credit-reports/{id}` (withdraws consent, wipes data) | borrower |
 
 ## Sandbox fixtures (bureau, by PAN suffix)
 
 `0000F` no record · `1111F` thin file · `2222F` suit filed + written off · `8888F` auth failure · `9999F` timeout (outcome unknown) · anything else: deterministic score 300-900.
+Own report: same suffixes, but the fourth letter must be P (e.g. `ABCPE1234F`); OTP `123456`.
 KYC: `0000F` invalid, `5555F` inoperative. Aadhaar: OTP `123456`. AA: VUA starting `pending` returns async.
 
 ## Not built yet (next)

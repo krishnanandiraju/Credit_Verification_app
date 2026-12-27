@@ -4,6 +4,7 @@ import com.cvp.adapters.bureau.cibil.CibilBureauAdapter;
 import com.cvp.adapters.sandbox.aa.SandboxAaFiu;
 import com.cvp.adapters.sandbox.aadhaar.SandboxAadhaarProvider;
 import com.cvp.adapters.sandbox.bureau.SandboxBureauAdapter;
+import com.cvp.adapters.sandbox.bureau.SandboxConsumerBureauAdapter;
 import com.cvp.adapters.sandbox.kyc.SandboxKycProvider;
 import com.cvp.adapters.sandbox.sms.SandboxSmsGateway;
 import com.cvp.core.adapter.ExternalCheckAdapter;
@@ -20,7 +21,8 @@ public class AdapterRegistry {
 
     public AdapterRegistry() {
         List.<ExternalCheckAdapter<?, ?>>of(new SandboxBureauAdapter(), new CibilBureauAdapter(), new SandboxKycProvider(),
-                        new SandboxAadhaarProvider(), new SandboxAaFiu(), new SandboxSmsGateway())
+                        new SandboxAadhaarProvider(), new SandboxAaFiu(), new SandboxSmsGateway(),
+                        new SandboxConsumerBureauAdapter())
                 .forEach(a -> adapters.put(a.provider(), a));
     }
 

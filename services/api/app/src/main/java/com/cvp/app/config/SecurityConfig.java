@@ -7,6 +7,8 @@ import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -35,6 +37,22 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 @EnableMethodSecurity
 @ConditionalOnWebApplication
 public class SecurityConfig {
+
+    /** Static borrower page. It holds no data; everything it shows comes from the token-protected API. */
+    @Bean
+    @Order(1)
+    SecurityFilterChain borrowerPage(HttpSecurity http, SelfServiceProperties selfService) throws Exception {
+        String connect = selfService.issuer() == null ? "" : " " + selfService.issuerOrigin();
+        http.securityMatcher("/my-report", "/my-report/**")
+                .csrf(c -> c.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET).permitAll().anyRequest().denyAll())
+                .headers(h -> h
+                        .contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'"
+                                + connect + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
+        return http.build();
+    }
 
     @Bean
     SecurityFilterChain api(HttpSecurity http, SecurityProperties props) throws Exception {
