@@ -5,6 +5,7 @@ const API = '/api/v1/me/';
 const PAGE = location.origin + '/my-report/';
 let config;
 let token;
+let idToken;
 let noticeVersion;
 let pendingId;
 
@@ -44,7 +45,7 @@ async function completeSignIn() {
     }),
   });
   if (!res.ok) throw new Error('Sign-in did not finish. Try again.');
-  token = (await res.json()).access_token;
+  ({ access_token: token, id_token: idToken } = await res.json());
 }
 
 async function api(path, method = 'GET', body) {
@@ -148,7 +149,7 @@ function render() {
 
 $('sign-in').addEventListener('click', (e) => run(e.target, signIn));
 $('sign-out').addEventListener('click', () => {
-  location.assign(oidc('logout') + '?' + new URLSearchParams({ client_id: config.clientId, post_logout_redirect_uri: PAGE }));
+  location.assign(oidc('logout') + '?' + new URLSearchParams({ id_token_hint: idToken, post_logout_redirect_uri: PAGE }));
 });
 
 $('request').addEventListener('submit', (e) => {
