@@ -21,6 +21,8 @@ database:
 security:
   audience: cvp-api
   # One entry per bank realm.
+  # Borrower page (/my-report/): the consumer realm's issuer, also listed under realms. Empty = page off.
+  selfServiceIssuer: ""
   realms: []
   #  - issuer: https://idp.example.in/realms/sucb
   #    jwkSetUri: http://keycloak.idp.svc:8080/realms/sucb/protocol/openid-connect/certs

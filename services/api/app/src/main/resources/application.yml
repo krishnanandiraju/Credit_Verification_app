@@ -40,6 +40,10 @@ management:
         enabled: true
 
 cvp:
+  self-service:
+    # Realm and public client the borrower page (/my-report/) signs in with. Empty = page switched off.
+    issuer: ${CVP_SELF_SERVICE_ISSUER:}
+    client-id: ${CVP_SELF_SERVICE_CLIENT_ID:cvp-borrower}
   crypto:
     dev-master-key: ${CVP_DEV_MASTER_KEY:}
 
