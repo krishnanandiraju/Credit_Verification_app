@@ -2,6 +2,7 @@ package com.cvp.app.consent;
 
 import com.cvp.app.applicant.ApplicantService;
 import com.cvp.app.audit.AuditService;
+import com.cvp.app.cases.CaseService;
 import com.cvp.app.tenancy.TenantHolder;
 import com.cvp.app.web.BusinessRuleException;
 import com.cvp.app.web.NotFoundException;
@@ -34,12 +35,14 @@ public class ConsentService {
     private final JdbcTemplate jdbc;
     private final AuditService audit;
     private final ApplicantService applicants;
+    private final CaseService cases;
     private final Clock clock;
 
-    public ConsentService(JdbcTemplate jdbc, AuditService audit, ApplicantService applicants, Clock clock) {
+    public ConsentService(JdbcTemplate jdbc, AuditService audit, ApplicantService applicants, CaseService cases, Clock clock) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.applicants = applicants;
+        this.cases = cases;
         this.clock = clock;
     }
 
@@ -65,7 +68,7 @@ public class ConsentService {
 
     /**
      * Withdrawal is as easy as giving (DPDP s.6(4)). Pending checks covered by this consent are
-     * cancelled. Data the bank must retain under RBI/PMLA is not deleted here; retention handles it.
+     * cancelled, and a case that loses a mandatory check ends. Data the bank must retain under RBI/PMLA is not deleted here; retention handles it.
      */
     @Transactional
     public int withdraw(UUID consentId, String reason) {
@@ -81,6 +84,7 @@ public class ConsentService {
                 FROM verification_case k
                 WHERE vc.case_id = k.id AND k.applicant_id = ? AND vc.status IN ('PENDING', 'FAILED_RETRYABLE')
                   AND vc.kind = ANY (?::text[])""", c.applicantId(), pgArray(c.dataSources()));
+        cancelled += cases.consentWithdrawn(c.applicantId());
         audit.append("CONSENT_WITHDRAWN", "consent", consentId, Map.of("checksCancelled", cancelled));
         return cancelled;
     }

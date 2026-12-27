@@ -32,15 +32,17 @@ Kubernetes: `deploy/helm/cvp-api` (pre-upgrade migration Job runs Flyway as owne
 ## Hard gates enforced server-side
 
 1. **Tenant** comes only from the verified token; unknown or suspended tenant = 403. Another tenant's ids return 404 (RLS hides them).
-2. **Consent**: a check runs only with a matching, unexpired, non-withdrawn consent covering its data source and purpose. Withdrawal cancels pending checks.
+2. **Consent**: a check runs only with a matching, unexpired, non-withdrawn consent covering its data source and purpose. Withdrawal cancels pending checks; a case that loses a mandatory check ends as `WITHDRAWN`.
 3. **Provider**: must be enabled for the tenant; synthetic providers cannot be enabled or run for a `PRODUCTION` tenant.
 4. **Bureau at-most-once**: one idempotency key per attempt (unique in DB); a timeout after send sets `OUTCOME_UNKNOWN` and blocks re-pull until reconciled.
 5. **Audit**: every write and every PII read appends to a per-tenant SHA-256 chain in the same transaction. App role has INSERT/SELECT only; a trigger blocks UPDATE/DELETE/TRUNCATE even for the owner; `GET /api/v1/audit/verify` recomputes the chain. Audit details reject PII.
 6. **Keys**: `prod` profile refuses to start with the dev key provider.
-7. **Maker-checker**: provider config changes and case decisions apply only after a *different* user with the checker role approves (service rule + DB CHECK). One pending request per item; 72 h expiry; payload hash re-checked on approval.
-8. **Decisions**: the engine only recommends (placeholder thresholds, `RecommendationEngine.Policy`). Overriding it requires reason codes. A sanction authority approves; rejection returns the case to the officer.
+7. **Maker-checker**: provider config changes, required checks and case decisions apply only after a *different* user with the checker role approves (service rule + DB CHECK). One pending request per item; 72 h expiry; payload hash re-checked on approval. Acting on an expired request returns 409 `APPROVAL_EXPIRED`.
+8. **Decisions**: the engine only recommends (placeholder thresholds, `RecommendationEngine.Policy`). Overriding it requires reason codes. It never recommends `APPROVE` for a case opened before the bank set its required checks (`NO_CHECK_POLICY`). A sanction authority approves; rejection returns the case to the officer.
 9. **Aadhaar (ADR-0005)**: number used for the AUA call only, wiped after, never stored or audited; raw response not stored; applicant keeps last 4 + AUA reference.
 10. **Identity**: tokens must come from a configured realm (`cvp.security.realms[n].issuer/jwk-set-uri`), carry audience `cvp-api`, and match the tenant's pinned `oidc_issuer`. Production tenants must have an issuer pinned.
+
+**Required checks**: a bank_admin sets the checks for each loan type (`HOME_LOAN`, ...) and a second one approves. A case cannot be opened without them, the officer cannot make them optional, and once any policy exists a loan type without one is refused. Changes apply to new cases; old versions are kept.
 
 ## API (v1)
 
@@ -58,8 +60,10 @@ Kubernetes: `deploy/helm/cvp-api` (pre-upgrade migration Job runs Flyway as owne
 | GET | `/api/v1/cases/{id}/recommendation` | officer / auditor / sanction_authority |
 | POST | `/api/v1/cases/{id}/decision` (maker; 202 + approvalId) | credit_officer |
 | PUT | `/api/v1/admin/providers/{provider}` (maker; 202 + approvalId) | bank_admin |
+| GET | `/api/v1/check-policies` | bank_admin / credit_officer / sanction_authority / auditor |
+| PUT | `/api/v1/admin/check-policies/{product}` `{"requiredChecks":["BUREAU","KYC"]}` (maker; 202 + approvalId) | bank_admin |
 | GET | `/api/v1/approvals?status=PENDING` | bank_admin / sanction_authority / auditor |
-| POST | `/api/v1/approvals/{id}/approve` · `/reject` (checker ≠ maker) | bank_admin for provider config, sanction_authority for decisions |
+| POST | `/api/v1/approvals/{id}/approve` · `/reject` (checker ≠ maker) | bank_admin for provider config and required checks, sanction_authority for decisions |
 | GET | `/api/v1/audit/verify` | auditor |
 
 ## Sandbox fixtures (bureau, by PAN suffix)

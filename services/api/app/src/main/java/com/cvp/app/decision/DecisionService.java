@@ -17,6 +17,7 @@ import com.cvp.core.tenancy.TenantContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -74,8 +75,21 @@ public class DecisionService implements ApprovalHandler {
                     return new CheckInput(kind, rs.getBoolean("mandatory"), rs.getString("status"), rs.getString("last_error_class"), result);
                 }, caseId);
         Recommendation r = RecommendationEngine.recommend(inputs, RecommendationEngine.Policy.defaults());
+        if (!policySet(caseId)) r = withoutPolicy(r);
         audit.append("RECOMMENDATION_COMPUTED", "case", caseId, Map.of("outcome", r.outcome().name(), "reasons", r.reasons()));
         return r;
+    }
+
+    private boolean policySet(UUID caseId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT check_policy_id IS NOT NULL FROM verification_case WHERE id = ?", Boolean.class, caseId));
+    }
+
+    /** The officer alone chose these checks, so clear results do not mean the bank's checks were done. */
+    private static Recommendation withoutPolicy(Recommendation r) {
+        if (r.outcome() == RecommendationEngine.Outcome.APPROVE) return new Recommendation(RecommendationEngine.Outcome.REFER, List.of("NO_CHECK_POLICY"));
+        List<String> reasons = new ArrayList<>(r.reasons());
+        reasons.add("NO_CHECK_POLICY");
+        return new Recommendation(r.outcome(), reasons);
     }
 
     @Transactional
