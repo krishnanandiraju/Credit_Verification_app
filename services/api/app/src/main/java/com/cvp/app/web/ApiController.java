@@ -236,14 +236,20 @@ public class ApiController {
     @PostMapping("/approvals/{id}/approve")
     @PreAuthorize("hasAnyRole('bank_admin','sanction_authority')")
     public Map<String, String> approve(@PathVariable UUID id, @Valid @RequestBody ApprovalNote n) {
-        approvals.approve(id, n.note());
-        return Map.of("status", "DONE");
+        return done(approvals.approve(id, n.note()));
     }
 
     @PostMapping("/approvals/{id}/reject")
     @PreAuthorize("hasAnyRole('bank_admin','sanction_authority')")
     public Map<String, String> reject(@PathVariable UUID id, @Valid @RequestBody ApprovalNote n) {
-        approvals.reject(id, n.note());
+        return done(approvals.reject(id, n.note()));
+    }
+
+    /** Runs after the expiry is committed, so the error does not undo it. */
+    private static Map<String, String> done(String status) {
+        if ("EXPIRED".equals(status)) {
+            throw new BusinessRuleException("APPROVAL_EXPIRED", "this request expired and nothing was changed; it must be proposed again");
+        }
         return Map.of("status", "DONE");
     }
 

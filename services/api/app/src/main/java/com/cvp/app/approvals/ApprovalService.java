@@ -76,17 +76,19 @@ public class ApprovalService {
         return id;
     }
 
+    /** Returns the status the request ended in. EXPIRED means nothing was applied. */
     @Transactional
-    public void approve(UUID id, String note) {
-        decide(id, note, true);
+    public String approve(UUID id, String note) {
+        return decide(id, note, true);
     }
 
+    /** Returns the status the request ended in, as for {@link #approve}. */
     @Transactional
-    public void reject(UUID id, String note) {
-        decide(id, note, false);
+    public String reject(UUID id, String note) {
+        return decide(id, note, false);
     }
 
-    private void decide(UUID id, String note, boolean approve) {
+    private String decide(UUID id, String note, boolean approve) {
         TenantContext t = TenantHolder.require();
         var rows = jdbc.queryForList("SELECT type, target_id, payload_canonical, payload_sha256, status, maker, expires_at "
                 + "FROM approval_request WHERE id = ? FOR UPDATE", id);
@@ -99,7 +101,7 @@ public class ApprovalService {
             jdbc.update("UPDATE approval_request SET status = 'EXPIRED' WHERE id = ?", id);
             audit.append("APPROVAL_EXPIRED", "approval", id, Map.of());
             h.onReject(id, parse((String) r.get("payload_canonical")));
-            return; // commit the expiry; caller sees 200 with status via GET
+            return "EXPIRED"; // not an exception: that would roll the expiry back
         }
         String maker = (String) r.get("maker");
         if (maker.equals(t.actor())) throw new BusinessRuleException("SELF_APPROVAL_FORBIDDEN", "maker cannot approve or reject their own request");
@@ -115,6 +117,7 @@ public class ApprovalService {
         audit.append(approve ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED", "approval", id,
                 Map.of("type", h.type(), "targetId", r.get("target_id"), "maker", maker));
         if (approve) h.apply(id, maker, payload); else h.onReject(id, payload);
+        return approve ? "APPROVED" : "REJECTED";
     }
 
     @Transactional(readOnly = true)

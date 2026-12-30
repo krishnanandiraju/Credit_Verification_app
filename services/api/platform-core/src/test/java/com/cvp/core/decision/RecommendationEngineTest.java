@@ -60,4 +60,35 @@ class RecommendationEngineTest {
         assertThat(rec(bureau(report(780, 0, List.of())), new CheckInput(Kind.KYC, false, "CANCELLED", null, null)).outcome())
                 .isEqualTo(Outcome.APPROVE);
     }
+
+    @Test
+    void kycDiscrepanciesReferred() {
+        var clean = bureau(report(780, 0, List.of()));
+        assertThat(rec(clean, new CheckInput(Kind.KYC, true, "SUCCEEDED", null, new KycResult(true, 69, "OPERATIVE", true))).reasons())
+                .containsExactly("KYC_NAME_MISMATCH");
+        assertThat(rec(clean, new CheckInput(Kind.KYC, true, "SUCCEEDED", null, new KycResult(true, 70, "OPERATIVE", true))).outcome())
+                .isEqualTo(Outcome.APPROVE);
+        assertThat(rec(clean, new CheckInput(Kind.KYC, true, "SUCCEEDED", null, new KycResult(true, 100, "INOPERATIVE", false))).reasons())
+                .containsExactly("PAN_INOPERATIVE");
+    }
+
+    @Test
+    void everyAdverseBureauAlertRejected() {
+        for (String alert : List.of("SUIT_FILED", "WILFUL_DEFAULT", "WRITTEN_OFF", "SETTLED")) {
+            var r = rec(bureau(report(780, 0, List.of(alert))), KYC_OK);
+            assertThat(r.outcome()).as(alert).isEqualTo(Outcome.REJECT);
+            assertThat(r.reasons()).containsExactly("BUREAU_" + alert);
+        }
+    }
+
+    @Test
+    void delinquencyOutsideLookbackIgnored() {
+        List<Integer> dpd = new ArrayList<>(Collections.nCopies(36, 0));
+        dpd.set(12, 90);
+        var acc = new BureauReport.Account("PSU_BANK", "HOME_LOAN", BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO, LocalDate.of(2020, 1, 1), true, dpd);
+        assertThat(rec(bureau(new BureauReport(780, "v", false, List.of(acc), List.of(), List.of())), KYC_OK).outcome()).isEqualTo(Outcome.APPROVE);
+        dpd.set(11, 90);
+        var recent = new BureauReport.Account("PSU_BANK", "HOME_LOAN", BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO, LocalDate.of(2020, 1, 1), true, dpd);
+        assertThat(rec(bureau(new BureauReport(780, "v", false, List.of(recent), List.of(), List.of())), KYC_OK).outcome()).isEqualTo(Outcome.REJECT);
+    }
 }

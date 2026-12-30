@@ -9,6 +9,7 @@
 | Architecture | [architecture/02-architecture.md](architecture/02-architecture.md) | Context, modules, tenancy, security, consent, audit, adapters |
 | Architecture | [architecture/03-deployment-plan.md](architecture/03-deployment-plan.md) | Environments, network, keys, CI/CD, VAPT, DR/BCP, go-live |
 | Compliance | [compliance/regulatory-control-matrix.md](compliance/regulatory-control-matrix.md) | RBI / DPDP / CICRA / UIDAI / CERT-In mapped to controls, with sources |
+| Compliance | [compliance/loan-lifecycle-feature-verification.md](compliance/loan-lifecycle-feature-verification.md) | App features checked against the loan lifecycle PDF: status, bugs, top 10 gaps |
 | Integrations | [integrations/adapters.md](integrations/adapters.md) | Adapter contracts and what each vendor must provide |
 | Decisions | [adr/](adr/) | Architecture decision records |
 | Risks | [open-questions.md](open-questions.md) | Open questions ranked by impact |
