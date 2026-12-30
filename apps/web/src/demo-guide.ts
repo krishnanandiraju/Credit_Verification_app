@@ -68,7 +68,7 @@ export class DemoDock extends LitElement {
     this.collapsed = !visible;
     remember(SAVED, visible ? "" : "hidden", true);
   }
-  private readonly pick = (label: string, items: [string, string][], active: string, select: (k: string) => void) => html`<div class="pick" role="group" aria-label=${label}><span>${label}</span>
+  private readonly pick = (label: string, short: string, items: [string, string][], active: string, select: (k: string) => void) => html`<div class="pick" role="group" aria-label=${label}><span aria-hidden="true">${short}</span>
     ${items.map(([k, text]) => html`<button type="button" aria-pressed=${k === active ? "true" : "false"} @click=${() => select(k)}>${text}</button>`)}</div>`;
 
   override render() {
@@ -81,8 +81,8 @@ export class DemoDock extends LitElement {
           <cds-button size="sm" kind="secondary" ?disabled=${this.at === 0} @click=${() => this.go(this.key, this.at - 1)}>Back</cds-button>
           <cds-button size="sm" ?disabled=${this.at === s.steps.length - 1} @click=${() => this.go(this.key, this.at + 1)}>Next step</cds-button></div></div>` : nothing}
       <div class="row">
-        ${this.pick("View sample data as", this.users.map((u) => [u.username, ROLE_LABEL[u.role as Role]]), this.user, (u) => this.send("cvp-dock-user", u))}
-        ${this.pick("Walk through a loan", SCENARIOS.map((x) => [x.key, x.name]), this.key, (k) => this.go(k, 0))}
+        ${this.pick("View sample data as", "View as", this.users.map((u) => [u.username, ROLE_LABEL[u.role as Role]]), this.user, (u) => this.send("cvp-dock-user", u))}
+        ${this.pick("Walk through a loan", "Walk through", SCENARIOS.map((x) => [x.key, x.name]), this.key, (k) => this.go(k, 0))}
         <div class="pick end"><button type="button" @click=${() => { this.key = ""; this.send("cvp-guide-reset"); }}>Start over</button><button type="button" @click=${() => this.show(false)}>Hide</button></div>
       </div></section>`;
   }
