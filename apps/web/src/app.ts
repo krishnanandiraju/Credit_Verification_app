@@ -98,8 +98,7 @@ export class App extends LitElement {
         ${s ? html`<cds-header-menu-button button-label-active="Close menu" button-label-inactive="Open menu"></cds-header-menu-button>` : nothing}
         <cds-header-name href="#/queue" prefix="">Credit verification</cds-header-name>
         <div class="cds--header__global">
-          ${DEMO ? html`<cds-tag type="outline" class="sample">Sample data</cds-tag>` : nothing}
-          ${s ? html`<span class="who">${s.username}, ${roleLabel(s.roles)}</span>` : nothing}
+          ${s ? html`<span class="who">${roleLabel(s.roles)}, ${s.username}</span>` : nothing}
           <cds-header-global-action class="theme-toggle" tooltip-alignment="right" tooltip-text=${dark ? "Use light theme" : "Use dark theme"} @click=${this.toggleTheme}>${icon(dark ? Light20 : Asleep20, { slot: "icon" })}</cds-header-global-action>
           ${s && !DEMO ? html`<cds-header-global-action tooltip-text="Sign out" tooltip-alignment="right" @click=${signOut}>${icon(Logout20, { slot: "icon" })}</cds-header-global-action>` : nothing}
         </div>
@@ -108,12 +107,12 @@ export class App extends LitElement {
         ${PAGES.filter((p) => p.allowed(s.roles)).map((p) => html`<cds-side-nav-link href="#/${p.path}" ?active=${p.path === this.activePage}>${p.label}</cds-side-nav-link>`)}
       </cds-side-nav-items></cds-side-nav>` : nothing}
       <div class="shell"><main id="main" class="page" tabindex="-1">
-        ${demoControls && s ? html`<cvp-demo-guide @cvp-guide-step=${(e: CustomEvent) => this.guideTo(e.detail)} @cvp-guide-reset=${this.startOver}></cvp-demo-guide><div class="filters demo-user"><cds-select size="sm" label-text="View sample data as" .value=${s.username} @cds-select-selected=${(e: CustomEvent) => this.switchUser(e.detail.value)}>
-          ${demoControls.users.map((u) => html`<cds-select-item value=${u.username}>${u.username}, ${roleLabel([u.role])}</cds-select-item>`)}</cds-select></div>` : nothing}
         ${!this.started ? html`<cds-inline-loading>Starting</cds-inline-loading>` : s ? keyed(`${s.userId}${this.run}`, this.view(s)) : html`<h1 tabindex="-1">Sign in</h1>
           <p class="sub">Use your bank staff account.</p>${this.failure ? html`<cds-inline-notification kind="error" low-contrast open hide-close-button title="Sign-in failed." subtitle=${this.failure}></cds-inline-notification>` : nothing}
           <cds-button @click=${() => signIn()}>Sign in</cds-button>`}
       </main></div>
+      ${demoControls && s ? html`<cvp-demo-dock .users=${demoControls.users} user=${s.username} @cvp-dock-user=${(e: CustomEvent) => this.switchUser(e.detail)}
+        @cvp-guide-step=${(e: CustomEvent) => this.guideTo(e.detail)} @cvp-guide-reset=${this.startOver}></cvp-demo-dock>` : nothing}
       <cvp-reason-modal></cvp-reason-modal>
       <div class="toasts" role="region" aria-label="Notifications" aria-live="polite">${this.toasts.map((t) => html`<cds-toast-notification kind="success" low-contrast open timeout="8000" title=${t.title} subtitle=${t.subtitle}
         @cds-notification-closed=${() => { this.toasts = this.toasts.filter((x) => x.id !== t.id); }}></cds-toast-notification>`)}</div>`;

@@ -1,9 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAs } from "./helpers";
+import { openAs, pick } from "./helpers";
 
 const rows = (page: Page) => page.locator("cds-table-row");
 const total = (page: Page) => page.locator("cvp-data-table [role=status]");
-const choose = (page: Page, label: string, value: string) => page.getByRole("combobox", { name: label }).selectOption(value);
+const status = (page: Page, name: RegExp) => page.getByRole("group", { name: "Status" }).getByRole("button", { name }).click();
 
 test("searches across every page, not only the visible one", async ({ page }) => {
   await openAs(page, "officer1", "#/queue");
@@ -18,9 +18,9 @@ test("searches across every page, not only the visible one", async ({ page }) =>
 
 test("filters by status and product together", async ({ page }) => {
   await openAs(page, "officer1", "#/queue");
-  await choose(page, "Status", "PENDING_APPROVAL");
+  await status(page, /Pending approval/);
   await expect(total(page)).toHaveText("13 rows");
-  await choose(page, "Product", "EDUCATION_LOAN");
+  await pick(page, "All products", "Education loan");
   const texts = await rows(page).allInnerTexts();
   expect(texts.length).toBeGreaterThan(0);
   for (const t of texts) expect(t).toMatch(/Education loan[\s\S]*Pending approval/);
@@ -34,7 +34,7 @@ test("sorts amounts as numbers over the whole list", async ({ page }) => {
   await expect(page.locator("cds-table-header-cell[data-key=amount]")).toHaveAttribute("aria-sort", "ascending");
   for (let i = 0; i < 3; i++) {
     if (i) await page.getByRole("button", { name: "Next page" }).click();
-    await expect(page.locator("cds-pagination")).toContainText(`${i * 20 + 1}–`);
+    await expect(page.locator(".pager")).toContainText(`${i * 20 + 1}–`);
     all.push(...(await amounts()));
   }
   expect(all).toHaveLength(59);
@@ -48,22 +48,22 @@ test("shows Indian number grouping", async ({ page }) => {
 
 test("assigns selected applications in one action", async ({ page }) => {
   await openAs(page, "verifier1", "#/queue");
-  await choose(page, "Status", "AWAITING_CONSENT");
+  await status(page, /Awaiting consent/);
   await rows(page).nth(0).getByRole("checkbox").check({ force: true });
   await rows(page).nth(1).getByRole("checkbox").check({ force: true });
   await expect(page.locator("cds-table-batch-actions")).toContainText("2 items selected");
   await page.getByRole("button", { name: "Assign to me" }).click();
   await expect(page.locator("cds-toast-notification")).toContainText("2 applications");
-  await expect(rows(page).nth(0)).toContainText("verifier1");
-  await expect(rows(page).nth(1)).toContainText("verifier1");
+  await expect(rows(page).nth(0)).toContainText("You");
+  await expect(rows(page).nth(1)).toContainText("You");
 });
 
 test("changing a filter clears the selection so hidden rows are never acted on", async ({ page }) => {
   await openAs(page, "officer1", "#/queue");
   await rows(page).nth(0).getByRole("checkbox").check({ force: true });
-  await choose(page, "Status", "DECIDED");
+  await status(page, /Decided/);
   await expect(page.locator("cds-table-batch-actions")).not.toHaveAttribute("active");
-  await choose(page, "Status", "ALL");
+  await status(page, /All/);
   await expect(rows(page).nth(0).getByRole("checkbox")).not.toBeChecked();
 });
 
@@ -83,4 +83,18 @@ test("an application opens with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator("main h1")).toHaveText("Kiran Wagh");
   await expect(page.locator("main h1")).toBeFocused();
+});
+
+test("a click anywhere on a row opens the application", async ({ page }) => {
+  await openAs(page, "officer1", "#/queue");
+  await rows(page).nth(1).getByText("Business loan").click();
+  await expect(page.locator("main h1")).toHaveText("Nilesh Gokhale");
+});
+
+test("no menu falls back to the browser's own list", async ({ page }) => {
+  for (const hash of ["#/queue", "#/verifications", "#/cases/00000001-0000-4000-8000-000000000100/documents"]) {
+    await openAs(page, "verifier1", hash);
+    await expect(page.locator("cds-inline-loading")).toHaveCount(0);
+    await expect(page.locator("select")).toHaveCount(0);
+  }
 });

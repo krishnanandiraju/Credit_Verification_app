@@ -1,6 +1,7 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { api, ApiError, type CaseDetail, type CaseDocument, type DocumentStatus, type MaskedApplicant, type Session } from "../api";
+import { dropdown } from "../components/dropdown";
 import { keyFacts } from "../components/key-facts";
 import { errorNotice, toast } from "../components/notice";
 import { askReason } from "../components/reason-modal";
@@ -79,7 +80,8 @@ export class DocumentsView extends LitElement {
   }
   private page(d: CaseDocument) {
     return html`<div class="pane-body" tabindex="0" role="region" aria-label=${`${humanise(d.type)} page`}>
-      ${d.mime === "application/pdf" ? html`<iframe title=${d.name} src=${d.url}></iframe>` : html`<img src=${d.url} alt=${`Scan of ${humanise(d.type)}, ${d.name}`} style="inline-size:${this.zoom}%" />`}</div>`;
+      ${d.sample ? html`<div class="sheet" style="zoom:${this.zoom / 100}"><h3>${d.sample.title}</h3><p>${d.sample.note}</p><hr />${d.sample.lines.map((l) => html`<p class="line">${l}</p>`)}<span class="mark" aria-hidden="true">${d.sample.mark}</span></div>`
+      : d.mime === "application/pdf" ? html`<iframe title=${d.name} src=${d.url}></iframe>` : html`<img src=${d.url} alt=${`Scan of ${humanise(d.type)}, ${d.name}`} style="inline-size:${this.zoom}%" />`}</div>`;
   }
   private viewer(d: CaseDocument) {
     const other = this.docs!.find((x) => x.id === this.compare && x.id !== d.id);
@@ -90,10 +92,8 @@ export class DocumentsView extends LitElement {
           <cds-button size="xs" kind="ghost" ?disabled=${this.zoom <= 50} @click=${() => { this.zoom -= 25; }}>Zoom out</cds-button><span>${this.zoom}%</span>
           <cds-button size="xs" kind="ghost" ?disabled=${this.zoom >= 300} @click=${() => { this.zoom += 25; }}>Zoom in</cds-button></span></div>${this.page(d)}</section>
         <section class="pane" aria-label="Compare with"><div class="pane-head">
-          <cds-select size="sm" label-text="Compare with" .value=${other ? this.compare : "DATA"} @cds-select-selected=${(e: CustomEvent) => { this.compare = e.detail.value; }}>
-            <cds-select-item value="DATA">Application data</cds-select-item>
-            ${this.docs!.filter((x) => x.id !== d.id).map((x) => html`<cds-select-item value=${x.id}>${humanise(x.type)}, ${x.name}</cds-select-item>`)}
-          </cds-select></div>
+          ${dropdown({ label: "Compare with", value: other ? this.compare : "DATA", select: (v) => { this.compare = v; },
+            options: [["DATA", "Application data"], ...this.docs!.filter((x) => x.id !== d.id).map((x): [string, string] => [x.id, humanise(x.type)])] })}</div>
           ${other ? this.page(other) : html`<div class="pane-body" tabindex="0" role="region" aria-label="Application data"><div class="pad">${keyFacts("Application data", [
             ["Name", a.fullName], ["Date of birth", date(a.dateOfBirth)],
             ["PAN", html`<cvp-masked name="PAN" field="pan" applicant=${a.id} masked=${a.panMasked} ?allowed=${can.revealPii(this.session.roles)}></cvp-masked>`],
@@ -112,8 +112,7 @@ export class DocumentsView extends LitElement {
       ${this.docs === null ? (this.error ? nothing : html`<cds-inline-loading>Loading documents</cds-inline-loading>`) : html`<div class="doc-layout">
         <div class="stack">
           ${canUpload ? html`<div class="panel stack">
-            <cds-select size="sm" label-text="Document type" .value=${this.type} @cds-select-selected=${(e: CustomEvent) => { this.type = e.detail.value; }}>
-              ${TYPES.map((t) => html`<cds-select-item value=${t}>${humanise(t)}</cds-select-item>`)}</cds-select>
+            ${dropdown({ label: "Document type", value: this.type, select: (v) => { this.type = v; }, options: TYPES.map((t) => [t, humanise(t)]) })}
             <cds-file-uploader label-title="Upload document" label-description="PDF, JPG or PNG, up to 5 MB. Upload only a masked Aadhaar; the full number must not be stored.">
               <cds-file-uploader-button size="sm" button-kind="tertiary" accept=${ACCEPT} name="document" ?disabled=${this.busy}
                 @cds-file-uploader-button-changed=${this.upload}>${this.busy ? "Uploading" : "Choose file"}</cds-file-uploader-button>

@@ -46,18 +46,9 @@ function log(actor: string, action: string, target: string, before: string | nul
   audit.push({ seq: audit.length + 1, at: when, actor, action, target, before, after, reason, caseId });
 }
 
-/** A drawn placeholder page, clearly marked as a specimen. */
-function specimen(title: string, lines: string[]): string {
-  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 780" font-family="IBM Plex Sans, Arial, sans-serif">
-<rect width="600" height="780" fill="#fff"/><rect x="24" y="24" width="552" height="732" fill="none" stroke="#8d8d8d"/>
-<text x="48" y="80" font-size="26" font-weight="600" fill="#161616">${esc(title)}</text>
-<text x="48" y="108" font-size="14" fill="#525252">Specimen for demonstration. Not a real document.</text>
-<line x1="48" x2="552" y1="128" y2="128" stroke="#8d8d8d"/>
-${lines.map((l, i) => `<text x="48" y="${172 + i * 38}" font-size="18" fill="#161616">${esc(l)}</text>`).join("")}
-<text x="300" y="560" font-size="84" font-weight="600" fill="#e0e0e0" text-anchor="middle" transform="rotate(-24 300 560)">SPECIMEN</text></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
+/** A placeholder page, clearly marked as a specimen. */
+const specimen = (title: string, lines: string[]): CaseDocument["sample"] =>
+  ({ title, note: "Specimen for demonstration. Not a real document.", lines, mark: "SPECIMEN" });
 
 function build(n: number): DemoCase {
   const fullName = NAMES[n % NAMES.length]!;
@@ -76,7 +67,7 @@ function build(n: number): DemoCase {
     status: ok ? "SUCCEEDED" : status === "WITHDRAWN" ? "CANCELLED" : "PENDING", vendorRef: ok ? `SBX-${7000 + n}` : null, completedAt: ok ? at(n * 35 + 60) : null,
   });
   const doc = (k: number, type: string, lines: string[], reviewed: boolean): CaseDocument => ({
-    id: uuid(40 + k, n), name: `${type.toLowerCase()}-${n + 1}.svg`, type, mime: "image/svg+xml", url: specimen(type.replaceAll("_", " "), lines),
+    id: uuid(40 + k, n), name: `${type.toLowerCase()}-${n + 1}.pdf`, type, mime: "application/pdf", url: "", sample: specimen(type.replaceAll("_", " "), lines),
     uploadedBy: "officer1", uploadedAt: at(n * 35 + 240), status: reviewed ? "VERIFIED" : "PENDING", reviewReason: reviewed ? "Matches the application" : null,
   });
   return {
@@ -105,7 +96,7 @@ function buildStory(s: Story, i: number): DemoCase {
   const minutes = 12 + i * 7;
   const person: Person = { ...base.person, fullName: s.name, gender: s.gender, dateOfBirth: s.dateOfBirth, address: s.address, pan: `ZZZP${s.name.split(" ")[1]!.charAt(0)}${2100 + i * 37}Q` };
   const doc = ([type, lines]: [string, string[]], k: number): CaseDocument => ({
-    id: uuid(50 + k, n), name: `${type.toLowerCase().replaceAll("_", "-")}.svg`, type, mime: "image/svg+xml", url: specimen(type.replaceAll("_", " "), lines),
+    id: uuid(50 + k, n), name: `${type.toLowerCase().replaceAll("_", "-")}.pdf`, type, mime: "application/pdf", url: "", sample: specimen(type.replaceAll("_", " "), lines),
     uploadedBy: "officer1", uploadedAt: at(minutes + 2900), status: pending || s.status === "IN_PROGRESS" ? "PENDING" : "VERIFIED", reviewReason: pending || s.status === "IN_PROGRESS" ? null : "Matches the application",
   });
   return {
@@ -260,7 +251,12 @@ export function resetDemo(): void {
 export const demoApi: Api = {
   async listCases() {
     need("credit_officer", "sanction_authority", "auditor", "verification_ops");
-    return cases.map(({ person: _p, checks: _k, documents: _d, createdAt: _c, score: _s, details: _e, story: _t, ...row }) => copy(row));
+    return cases.map(({ person: _p, checks: _k, documents: _d, createdAt: _c, score: _s, details: _e, story: _t, ...row }) => {
+      const people = verifications.filter((v) => v.caseId === row.id);
+      const own = [..._k, ...people];
+      const progress = { total: own.length, done: _k.filter((k) => k.status === "SUCCEEDED").length + people.filter((v) => v.outcome).length, adverse: people.filter((v) => v.outcome && v.outcome !== "POSITIVE").length };
+      return copy({ ...row, progress });
+    });
   },
   async assignToMe(ids) {
     need("credit_officer", "verification_ops");

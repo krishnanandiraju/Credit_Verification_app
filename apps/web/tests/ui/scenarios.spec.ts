@@ -6,13 +6,12 @@ const dialog = (page: Page) => page.locator("cvp-reason-modal cds-modal");
 const status = (page: Page) => page.locator("main .head").first();
 async function start(page: Page, title: RegExp) {
   await openAs(page, "officer1", "#/queue");
-  const guide = page.getByRole("combobox", { name: "Walk through a loan" });
-  await guide.selectOption((await guide.locator("option", { hasText: title }).getAttribute("value"))!);
-  await expect(page.locator(".guide h2")).toContainText("Step 1 of");
+  await page.getByRole("group", { name: "Walk through a loan" }).getByRole("button", { name: title }).click();
+  await expect(page.locator(".dock .step")).toContainText("Step 1 of");
 }
 async function next(page: Page, who: string) {
   await page.getByRole("button", { name: "Next step" }).click();
-  await expect(page.locator(".guide h2")).toContainText(who);
+  await expect(page.locator(".dock .step")).toContainText(who);
   await expect(page.locator(".who")).toContainText(who);
 }
 async function press(page: Page, button: string, confirm: string, reason: string) {

@@ -3,7 +3,7 @@ import { caseId, expectAccessible, openAs } from "./helpers";
 
 const dialog = (page: Page) => page.locator("cvp-reason-modal cds-modal");
 const reason = (page: Page) => dialog(page).getByRole("textbox", { name: "Reason (required)" });
-const switchTo = (page: Page, user: string) => page.getByRole("combobox", { name: "View sample data as" }).selectOption(user);
+const switchTo = (page: Page, role: string) => page.getByRole("group", { name: "View sample data as" }).getByRole("button", { name: role }).click();
 
 test("officer proposes, a second person approves, and both reasons are in the audit trail", async ({ page }) => {
   await openAs(page, "officer1", `#/cases/${caseId(0)}`);
@@ -14,7 +14,7 @@ test("officer proposes, a second person approves, and both reasons are in the au
   await expect(page.locator("cds-toast-notification")).toContainText("Decision submitted");
   await expect(page.locator("cds-progress-step[state=current]")).toHaveAttribute("label", "Sanction");
 
-  await switchTo(page, "sanction1");
+  await switchTo(page, "Sanction authority");
   await expect(page.getByText("Officer's reason: Income and property papers checked")).toBeVisible();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await reason(page).fill("Within my sanction limit");
@@ -53,7 +53,7 @@ test("going against the recommendation also needs a reason code", async ({ page 
   await reason(page).fill("Adverse report from the field visit");
   await dialog(page).getByRole("button", { name: "Submit decision" }).click();
   await expect(dialog(page)).toContainText("Choose a reason code.");
-  await dialog(page).getByRole("combobox").selectOption("ADVERSE_FIELD_INFORMATION");
+  await dialog(page).getByText("Adverse field information").click();
   await dialog(page).getByRole("button", { name: "Submit decision" }).click();
   await expect(page.locator("main .head").first()).toContainText("Pending approval");
 });

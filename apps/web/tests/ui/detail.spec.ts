@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { caseId, openAs } from "./helpers";
+import { caseId, openAs, pick } from "./helpers";
 
 test("identifiers are masked, a permitted role can reveal one, and the reveal is audited", async ({ page }) => {
   await openAs(page, "officer1", `#/cases/${caseId(0)}`);
@@ -22,7 +22,7 @@ test("an auditor cannot reveal identifiers", async ({ page }) => {
 
 test("a verifier uploads a document, compares it and rejects it with a reason", async ({ page }) => {
   await openAs(page, "verifier1", `#/cases/${caseId(2)}/documents`);
-  await page.getByRole("combobox", { name: "Document type" }).selectOption("BANK_STATEMENT");
+  await pick(page, "Document type", "Bank statement");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   await page.locator("cds-file-uploader-button input").setInputFiles({ name: "statement.png", mimeType: "image/png", buffer: png });
   await expect(page.locator(".doc-list [aria-current=true]")).toContainText("statement.png");

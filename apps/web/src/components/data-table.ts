@@ -11,6 +11,7 @@ export interface Column<T> {
   numeric?: boolean;
   wrap?: boolean;
 }
+const PAGE_SIZE = 20;
 type Direction = "none" | "ascending" | "descending";
 
 /**
@@ -26,6 +27,10 @@ export class CvpDataTable<T = unknown> extends LitElement {
   @property({ attribute: false }) selected: Set<string> = new Set();
   /** Buttons shown while rows are selected. Leave out for a read-only table. */
   @property({ attribute: false }) batchActions: TemplateResult | null = null;
+  /** Filters shown beside the search box. */
+  @property({ attribute: false }) tools: TemplateResult | null = null;
+  /** Where a click anywhere on a row goes. The row still needs a link for keyboard users. */
+  @property({ attribute: false }) rowHref: ((row: T) => string) | null = null;
   @property() label = "";
   @property() searchLabel = "Search";
   /** Short fixed lists: no search and no paging. */
@@ -35,12 +40,11 @@ export class CvpDataTable<T = unknown> extends LitElement {
   @state() private sortKey = "";
   @state() private direction: Direction = "none";
   @state() private page = 1;
-  @state() private pageSize = 20;
 
   protected override createRenderRoot() { return this; }
 
   override willUpdate(changed: Map<string, unknown>) {
-    if (changed.has("rows")) this.page = Math.min(this.page, Math.max(1, Math.ceil(this.rows.length / this.pageSize)));
+    if (changed.has("rows")) this.page = Math.min(this.page, Math.max(1, Math.ceil(this.rows.length / PAGE_SIZE)));
   }
 
   private get matching(): T[] {
@@ -69,6 +73,10 @@ export class CvpDataTable<T = unknown> extends LitElement {
     this.sortKey = (e.target as HTMLElement).dataset.key!;
     this.direction = e.detail.sortDirection;
   }
+  private open(e: Event, row: T) {
+    const inner = (e.composedPath() as Element[]).some((n) => ["CDS-CHECKBOX", "CDS-LINK", "CDS-BUTTON", "INPUT", "LABEL"].includes(n.tagName));
+    if (this.rowHref && !inner && !getSelection()?.toString()) location.hash = this.rowHref(row);
+  }
   private onRow(e: CustomEvent) {
     e.stopPropagation();
     const next = new Set(this.selected);
@@ -96,8 +104,8 @@ export class CvpDataTable<T = unknown> extends LitElement {
 
   override render() {
     const all = this.matching;
-    const page = Math.min(this.page, Math.max(1, Math.ceil(all.length / this.pageSize)));
-    const visible = all.slice((page - 1) * this.pageSize, page * this.pageSize);
+    const page = Math.min(this.page, Math.max(1, Math.ceil(all.length / PAGE_SIZE)));
+    const visible = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     const selectable = this.batchActions !== null;
     const count = this.selected.size;
     // The toolbar sits beside the table, not in its slot: search and buttons are not valid children of role="table".
@@ -108,7 +116,7 @@ export class CvpDataTable<T = unknown> extends LitElement {
           </cds-table-batch-actions>` : nothing}
           <cds-table-toolbar-content .hasBatchActions=${count > 0} ?inert=${count > 0}>
             <cds-table-toolbar-search persistent close-button-label-text="Clear search" size="sm" label-text=${this.searchLabel} placeholder=${this.searchLabel}
-              @cds-search-input=${(e: CustomEvent) => { e.stopPropagation(); this.search = e.detail.value ?? ""; this.page = 1; }}></cds-table-toolbar-search>
+              @cds-search-input=${(e: CustomEvent) => { e.stopPropagation(); this.search = e.detail.value ?? ""; this.page = 1; }}></cds-table-toolbar-search>${this.tools}
           </cds-table-toolbar-content>
         </cds-table-toolbar>`}
       <div class="table-scroll">
@@ -125,7 +133,7 @@ export class CvpDataTable<T = unknown> extends LitElement {
           </cds-table-header-row>
         </cds-table-head>
         <cds-table-body @cds-table-row-change-selection=${this.onRow}>
-          ${repeat(visible, this.rowId, (r) => html`<cds-table-row size="sm" data-id=${this.rowId(r)} selection-name=${selectable ? this.rowId(r) : ""}
+          ${repeat(visible, this.rowId, (r) => html`<cds-table-row size="md" class=${this.rowHref ? "opens" : ""} @click=${(e: Event) => this.open(e, r)} data-id=${this.rowId(r)} selection-name=${selectable ? this.rowId(r) : ""}
             selection-label=${`Select ${this.rowLabel(r)}`} .selected=${this.selected.has(this.rowId(r))}>
             ${this.columns.map((c) => html`<cds-table-cell class=${[c.numeric ? "num" : "", c.wrap ? "wrap" : "nowrap"].join(" ")}>${c.render ? c.render(r) : c.value(r) ?? "—"}</cds-table-cell>`)}
           </cds-table-row>`)}
@@ -133,10 +141,8 @@ export class CvpDataTable<T = unknown> extends LitElement {
       </cds-table></div>
       ${visible.length ? nothing : html`<p class="empty">${this.search ? "No rows match your search." : this.emptyText}</p>`}
       <p class="vh" role="status">${all.length} rows</p>
-      ${this.compact ? nothing : html`<cds-pagination size="sm" .page=${page} .pageSize=${this.pageSize} .totalItems=${all.length} items-per-page-text="Rows per page"
-        @cds-pagination-changed-current=${(e: CustomEvent) => { this.page = e.detail.page; }}
-        @cds-page-sizes-select-changed=${(e: CustomEvent) => { this.pageSize = e.detail.pageSize; this.page = 1; }}>
-        ${[10, 20, 50].map((n) => html`<cds-select-item value=${n}>${n}</cds-select-item>`)}
-      </cds-pagination>`}`;
+      ${all.length > PAGE_SIZE ? html`<div class="pager"><span>${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, all.length)} of ${all.length}</span>
+        <cds-button size="sm" kind="ghost" ?disabled=${page === 1} @click=${() => { this.page = page - 1; }}>Previous page</cds-button>
+        <cds-button size="sm" kind="ghost" ?disabled=${page * PAGE_SIZE >= all.length} @click=${() => { this.page = page + 1; }}>Next page</cds-button></div>` : nothing}`;
   }
 }

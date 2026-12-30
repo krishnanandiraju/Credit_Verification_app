@@ -2,6 +2,7 @@ import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { api, type CaseDetail, type Session, type Verification, type VerificationOutcome } from "../api";
 import type { Column } from "../components/data-table";
+import { countTabs } from "../components/count-tabs";
 import { errorNotice, toast } from "../components/notice";
 import { askReason } from "../components/reason-modal";
 import { statusTag } from "../components/status-tag";
@@ -76,7 +77,7 @@ export class VerificationsView extends LitElement {
       : html`<p class="empty">${v.status === "REQUESTED" ? "This check starts after the applicant gives consent." : v.status === "CANCELLED" ? "Cancelled because the application was withdrawn." : "The report has not arrived yet."}</p>`}
       ${v.outcome ? html`<div class="review-bar standalone"><span>${humanise(v.outcome)} by ${v.completedBy}, ${dateTime(v.completedAt)} IST. Reason: ${v.reason}</span></div>`
       : v.status === "SUBMITTED" && can.completeVerification(this.session.roles) ? html`<div class="review-bar standalone"><span>Your result</span><div class="actions" role="group" aria-label="Result of this check">
-          ${(Object.keys(CONFIRM) as VerificationOutcome[]).map((o) => html`<cds-button size="sm" kind=${CONFIRM[o].kind} @click=${() => this.complete(v, o)}>${CONFIRM[o].button}</cds-button>`)}</div></div>`
+          ${(Object.keys(CONFIRM) as VerificationOutcome[]).map((o) => html`<cds-button size="sm" kind=${o === "POSITIVE" && n ? "tertiary" : CONFIRM[o].kind} @click=${() => this.complete(v, o)}>${CONFIRM[o].button}</cds-button>`)}</div></div>`
       : v.status === "SUBMITTED" ? html`<p>A verifier has to review this report.</p>` : nothing}</section>`;
   }
   override render() {
@@ -123,9 +124,8 @@ export class WorklistView extends LitElement {
     const f = WorklistView.FILTERS.find(([k]) => k === this.show)!;
     return html`<div class="head"><div><h1 tabindex="-1">Field and desk checks</h1><p class="sub">Visits, calls, document, legal and valuation checks across all applications</p></div></div>
       <div class="stack">${errorNotice(this.error)}
-        ${rows ? html`<div class="filters"><cds-select size="sm" label-text="Show" .value=${this.show} @cds-select-selected=${(e: CustomEvent) => { this.show = e.detail.value; }}>
-            ${WorklistView.FILTERS.map(([k, label, test]) => html`<cds-select-item value=${k}>${label} (${rows.filter(test).length})</cds-select-item>`)}</cds-select></div>
-          <cvp-data-table label="Field and desk checks" searchLabel="Search checks" emptyText="No checks here." .columns=${this.columns} .rows=${rows.filter(f[2]).sort((a, b) => a.dueAt.localeCompare(b.dueAt))} .rowId=${(v: Verification) => v.id}></cvp-data-table>`
+        ${rows ? html`${countTabs("Show", WorklistView.FILTERS.map(([k, label, test]) => [k, label, rows.filter(test).length]), this.show, (k) => { this.show = k; })}
+          <cvp-data-table label="Field and desk checks" searchLabel="Search checks" emptyText="No checks here." .columns=${this.columns} .rows=${rows.filter(f[2]).sort((a, b) => a.dueAt.localeCompare(b.dueAt))} .rowId=${(v: Verification) => v.id} .rowHref=${(v: Verification) => `#/cases/${v.caseId}/verifications/${v.id}`}></cvp-data-table>`
         : this.error ? nothing : html`<cds-inline-loading>Loading checks</cds-inline-loading>`}</div>`;
   }
 }

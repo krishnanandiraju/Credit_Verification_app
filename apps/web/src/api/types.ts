@@ -14,6 +14,8 @@ export interface CaseSummary {
   assignedTo: string | null;
   status: CaseStatus;
   updatedAt: string;
+  /** Field, desk and credit checks finished, and how many came back adverse. */
+  progress?: { done: number; total: number; adverse: number };
 }
 
 export interface Check {
@@ -112,6 +114,8 @@ export interface CaseDocument {
   type: string;
   mime: string;
   url: string;
+  /** Made-up page used instead of a file in the sample data. */
+  sample?: { title: string; note: string; lines: string[]; mark: string };
   uploadedBy: string;
   uploadedAt: string;
   status: DocumentStatus;

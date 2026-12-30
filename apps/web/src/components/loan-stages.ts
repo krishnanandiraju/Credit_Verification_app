@@ -6,7 +6,7 @@ const AT: Record<CaseStatus, number> = { AWAITING_CONSENT: 1, IN_PROGRESS: 2, RE
 
 export function loanStages(status: CaseStatus) {
   const current = AT[status];
-  return html`<div class="panel stages" role="group" aria-label="Loan stages" tabindex="0"><cds-progress-indicator space-equally>
+  return html`<div class="stages" role="group" aria-label="Loan stages" tabindex="0"><cds-progress-indicator space-equally>
     ${STAGES.map((label, i) => {
       const stopped = status === "WITHDRAWN" && i === current;
       const state = stopped ? "invalid" : i < current ? "complete" : i === current ? "current" : "incomplete";

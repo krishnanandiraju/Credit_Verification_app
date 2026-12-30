@@ -74,12 +74,10 @@ export class ReasonModal extends LitElement {
       <cds-modal-body><div class="modal-fields">
         <p>${r.consequence}</p>
         ${r.items ? html`<ul class="modal-list">${r.items.map((i) => html`<li>${i}</li>`)}</ul>` : nothing}
-        ${r.codes ? html`<cds-select label-text="Reason code (required)" .value=${this.code || "NONE"} ?invalid=${this.checked && !this.code} invalid-text="Choose a reason code."
-          @cds-select-selected=${(e: CustomEvent) => { this.code = e.detail.value === "NONE" ? "" : e.detail.value; }}>
-          <cds-select-item value="NONE">Choose a reason code</cds-select-item>
-          ${r.codes.map((c) => html`<cds-select-item value=${c}>${humanise(c)}</cds-select-item>`)}
-        </cds-select>` : nothing}
-        <cds-textarea data-modal-primary-focus label="Reason (required)" rows="3" max-count=${r.maxLength ?? 500} enable-counter .value=${this.reason}
+        ${r.codes ? html`<cds-radio-button-group legend-text="Reason code (required)" orientation="vertical" name="reason-code" .value=${this.code} ?invalid=${this.checked && !this.code} invalid-text="Choose a reason code."
+          @cds-radio-button-group-changed=${(e: CustomEvent) => { this.code = e.detail.value ?? ""; }}>
+          ${r.codes.map((c) => html`<cds-radio-button value=${c} label-text=${humanise(c)}></cds-radio-button>`)}</cds-radio-button-group>` : nothing}
+        <cds-textarea data-modal-primary-focus label="Reason (required)" rows=${r.codes ? 2 : 3} max-count=${r.maxLength ?? 500} enable-counter .value=${this.reason}
           helper-text="Do not enter PAN, Aadhaar, account or phone numbers." ?invalid=${problem !== ""} invalid-text=${problem}
           @input=${(e: Event) => { this.reason = (e.target as HTMLInputElement & { value: string }).value; }}></cds-textarea>
         ${errorNotice(this.error)}

@@ -22,6 +22,11 @@ export function dateTime(iso: string | null | undefined): string {
 export function shortTime(iso: string | null | undefined): string {
   return iso ? minute.format(new Date(iso)) : NONE;
 }
+/** "12 min ago" up to a day, then the date. */
+export function ago(iso: string): string {
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  return min < 1 ? "Just now" : min < 60 ? `${min} min ago` : min < 1440 ? `${Math.floor(min / 60)} h ago` : date(iso);
+}
 export function date(iso: string | null | undefined): string {
   return iso ? day.format(new Date(iso)) : NONE;
 }

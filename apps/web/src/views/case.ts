@@ -1,6 +1,6 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { api, demoControls, type Approval, type CaseDetail, type MaskedApplicant, type Outcome, type Recommendation, type Session } from "../api";
+import { api, demoControls, EndpointMissing, type Approval, type CaseDetail, type MaskedApplicant, type Outcome, type Recommendation, type Session, type Verification } from "../api";
 import { keyFacts } from "../components/key-facts";
 import { loanStages } from "../components/loan-stages";
 import { errorNotice, toast } from "../components/notice";
@@ -23,6 +23,8 @@ export class CaseView extends LitElement {
   @state() private applicant: MaskedApplicant | null = null;
   @state() private rec: Recommendation | null = null;
   @state() private approval: Approval | null = null;
+  /** Null while the server has no endpoint for these. */
+  @state() private people: Verification[] | null = null;
   @state() private error: unknown = null;
 
   protected override createRenderRoot() { return this; }
@@ -33,6 +35,7 @@ export class CaseView extends LitElement {
       this.case = await api.getCase(this.caseId);
       this.applicant ??= await api.getApplicant(this.case.applicantId);
       const { roles } = this.session;
+      this.people = await api.listVerifications(this.caseId).catch((e) => { if (e instanceof EndpointMissing) return null; throw e; });
       this.rec = this.case.status === "READY_FOR_DECISION" && can.proposeDecision(roles) ? await api.recommendation(this.caseId) : null;
       this.approval = this.case.status === "PENDING_APPROVAL" && can.viewApprovals(roles)
         ? (await api.listApprovals()).find((a) => a.targetId === this.caseId) ?? null : null;
@@ -103,16 +106,27 @@ export class CaseView extends LitElement {
     const { case: c, applicant: a } = this;
     const ready = c && a;
     // One heading element from loading to loaded, so keyboard focus placed on it is not lost.
-    return html`<div class="head"><div><h1 tabindex="-1">${a?.fullName ?? "Application"}</h1>
-        ${ready ? html`<p class="sub">${c.reference ?? c.id}, ${humanise(c.product)}${c.amount ? `, ${inr(c.amount)}` : ""} ${statusTag(c.status)}</p>` : nothing}</div>
-        <cds-link href="#/queue">Back to queue</cds-link></div>
+    return html`<p class="back"><cds-link href="#/queue">Back to queue</cds-link></p><div class="head"><div><h1 tabindex="-1">${a?.fullName ?? "Application"}</h1>
+        ${ready ? html`<p class="sub">${c.reference ?? c.id} ${statusTag(c.status)}</p>` : nothing}</div>
+        ${ready ? this.facts(c) : nothing}</div>
       ${errorNotice(this.error)}
       ${ready ? this.body(c, a) : this.error ? nothing : html`<cds-inline-loading>Loading application</cds-inline-loading>`}`;
+  }
+  private facts(c: CaseDetail) {
+    const v = this.people;
+    const adverse = v?.filter((x) => x.outcome && x.outcome !== "POSITIVE").length ?? 0;
+    const facts: [string, unknown][] = [["Amount", inr(c.amount)], ["Product", humanise(c.product)], ["Branch", c.branch ?? NONE]];
+    if (v) facts.push(["Field and desk checks", `${v.filter((x) => x.outcome).length} of ${v.length} reviewed`], ["Adverse results", adverse]);
+    return html`<dl class="facts">${facts.map(([k, x]) => html`<div><dt>${k}</dt><dd>${x}</dd></div>`)}</dl>`;
+  }
+  private tabLabel(k: string, label: string) {
+    const waiting = k === "verifications" ? this.people?.filter((x) => x.status === "SUBMITTED").length : 0;
+    return waiting ? `${label} (${waiting} to review)` : label;
   }
   private body(c: CaseDetail, a: MaskedApplicant) {
     return html`${loanStages(c.status)}${this.decisionPanel(c)}
       <cds-tabs class="case-tabs" value=${this.tab} @cds-tabs-selected=${(e: CustomEvent) => { location.hash = `#/cases/${this.caseId}/${e.detail.item.value}`; }}>
-        ${Object.entries(TABS).map(([k, label]) => html`<cds-tab id="tab-${k}" target="panel-${k}" value=${k}>${label}</cds-tab>`)}
+        ${Object.entries(TABS).map(([k, label]) => html`<cds-tab id="tab-${k}" target="panel-${k}" value=${k}>${this.tabLabel(k, label)}</cds-tab>`)}
       </cds-tabs>
       ${Object.keys(TABS).map((k) => html`<div id="panel-${k}" role="tabpanel" aria-labelledby="tab-${k}" ?hidden=${k !== this.tab}>${k === this.tab ? this.panel(c, a) : nothing}</div>`)}`;
   }
