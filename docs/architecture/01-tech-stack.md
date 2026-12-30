@@ -23,8 +23,8 @@ Tags used across `docs/`:
 | Backend shape | **Modular monolith** (Spring Modulith), one deployable, strict module boundaries | Microservices | Fewer network hops to secure and audit; can split the bureau/adapter module later. [A] |
 | Build | Gradle (Kotlin DSL), multi-project: `core`, one sub-project per adapter | Maven | Adapters compile and test in isolation. [A] |
 | API | REST + OpenAPI 3.1 (springdoc), JSON; webhooks out, HMAC-signed | GraphQL | Simpler to pen-test and to give banks/LOS vendors. [A] |
-| Frontend | **React 19 + TypeScript + Vite**, TanStack Query/Router, react-hook-form + zod, i18next (English, Hindi, Marathi, Gujarati, Kannada, Tamil, Telugu first) | Angular | Prototype screens port directly. [A] |
-| UI kit | Own component library on Radix primitives + Tailwind; WCAG 2.1 AA | MUI | Bank-branded white-label per tenant. [A] |
+| Frontend (**superseded by [ADR-0010](../adr/0010-carbon-web-components.md): Carbon Web Components, Lit, Vite**) | **React 19 + TypeScript + Vite**, TanStack Query/Router, react-hook-form + zod, i18next (English, Hindi, Marathi, Gujarati, Kannada, Tamil, Telugu first) | Angular | Prototype screens port directly. [A] |
+| UI kit (**superseded by ADR-0010: IBM Carbon**) | Own component library on Radix primitives + Tailwind; WCAG 2.1 AA | MUI | Bank-branded white-label per tenant. [A] |
 | Field agent app (phase 2) | **Native Android (Kotlin)** with Play Integrity, mock-location detection, camera-only capture | React Native, Flutter | Anti-spoofing and offline sync are easier native; agents are almost all on Android. [A] |
 | Database | **PostgreSQL 16**, row-level security on `tenant_id`, pgcrypto not used for keys (app-level envelope encryption instead) | MySQL, Oracle | RLS, JSONB for raw bureau payloads, mature managed offerings in Indian regions. [K] |
 | Migrations | Flyway | Liquibase | Plain SQL, reviewable. [A] |

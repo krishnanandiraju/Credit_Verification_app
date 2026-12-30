@@ -1,0 +1,88 @@
+@use "@carbon/styles/scss/reset";
+@use "@carbon/styles/scss/themes";
+@use "@carbon/styles/scss/theme";
+@use "@carbon/styles/scss/spacing" as *;
+@use "@carbon/styles/scss/type";
+@use "@carbon/styles/scss/components/button/tokens" as button;
+@use "@carbon/styles/scss/components/tag/tokens" as tag;
+@use "@carbon/styles/scss/components/notification/tokens" as notification;
+
+// Button, tag and notification colours are separate tokens that also change with the theme.
+@include theme.add-component-tokens(button.$button-tokens);
+@include theme.add-component-tokens(tag.$tag-tokens);
+@include theme.add-component-tokens(notification.$notification-tokens);
+
+:root { @include theme.theme(themes.$g10); }
+:root[data-theme="g100"] { @include theme.theme(themes.$g100); }
+
+body {
+  @include type.type-style("body-compact-01");
+  background: theme.$background;
+  color: theme.$text-primary;
+}
+
+// No animation or transition is defined here on purpose. Carbon's own short state changes are the only motion.
+p, li { @include type.type-style("body-compact-01"); }
+
+
+.shell { padding-block-start: $spacing-09; }
+.page { padding: $spacing-05 $spacing-06 $spacing-09; max-inline-size: 112rem; }
+@media (min-width: 66rem) { .page { margin-inline-start: 16rem; } }
+
+.vh { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cds--header__global { display: flex; flex: 1; justify-content: flex-end; align-items: center; gap: $spacing-03; }
+.who { white-space: nowrap; }
+@media (max-width: 42rem) { .who { display: none; } }
+
+h1 { @include type.type-style("heading-04"); outline: none; }
+h2 { @include type.type-style("heading-02"); margin-block-end: $spacing-03; }
+.sub { color: theme.$text-secondary; margin-block-start: $spacing-01; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: $spacing-04; margin-block-end: $spacing-05; }
+.tight.actions { flex-wrap: nowrap; }
+.actions { display: flex; flex-wrap: wrap; gap: $spacing-03; align-items: center; }
+.stack > * + * { margin-block-start: $spacing-05; }
+.mono { font-family: "IBM Plex Mono", monospace; font-size: 0.8125rem; }
+.num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+.wrap { white-space: normal; overflow-wrap: anywhere; min-inline-size: 10rem; }
+.panel { background: theme.$layer-01; border: 1px solid theme.$border-subtle-01; padding: $spacing-05; }
+.columns { display: grid; gap: $spacing-05; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; }
+.filters { display: flex; flex-wrap: wrap; gap: $spacing-05; margin-block-end: $spacing-04; align-items: flex-end; }
+.filters > cds-select { inline-size: 13rem; }
+cds-table-header-cell { white-space: nowrap; }
+cds-table-cell { padding-inline: $spacing-04; }
+cds-table-header-cell::part(sort-button) { padding-inline: $spacing-04; }
+.stages > cds-progress-indicator { min-inline-size: 56rem; }
+cds-file-uploader { display: block; }
+.table-scroll { overflow-x: auto; }
+.empty { padding: $spacing-06; background: theme.$layer-01; color: theme.$text-secondary; }
+.loading { padding: $spacing-05 0; }
+.masked { display: inline-flex; align-items: center; gap: $spacing-03; }
+cds-inline-notification { max-inline-size: none; inline-size: 100%; }
+
+.toasts { position: fixed; inset-block-end: $spacing-05; inset-inline-end: $spacing-05; z-index: 9100; }
+
+.case-tabs { margin-block-end: $spacing-05; }
+.stages { overflow: auto hidden; padding-block: $spacing-05 $spacing-07; margin-block-end: $spacing-05; }
+
+.modal-fields > * + * { margin-block-start: $spacing-05; }
+.modal-list { max-block-size: 10rem; overflow: auto; list-style: disc; padding-inline-start: $spacing-05; }
+
+.doc-layout { display: grid; gap: $spacing-05; grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr); align-items: start; }
+.doc-list button {
+  display: flex; flex-direction: column; gap: $spacing-02; align-items: flex-start; inline-size: 100%; text-align: start; cursor: pointer;
+  padding: $spacing-04; background: theme.$layer-01; color: theme.$text-primary; border: 0; border-block-end: 1px solid theme.$border-subtle-01;
+  border-inline-start: 3px solid transparent; font: inherit;
+  &:hover { background: theme.$layer-hover-01; }
+  &:focus-visible { outline: 2px solid theme.$focus; outline-offset: -2px; }
+  &[aria-current="true"] { border-inline-start-color: theme.$border-interactive; background: theme.$layer-selected-01; }
+}
+.viewer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: theme.$border-subtle-01; border: 1px solid theme.$border-subtle-01; }
+.pane { background: theme.$layer-01; min-inline-size: 0; }
+.pane-head { display: flex; justify-content: space-between; align-items: flex-end; gap: $spacing-03; padding: $spacing-03 $spacing-04; min-block-size: 4.5rem; border-block-end: 1px solid theme.$border-subtle-01; }
+.pane-body { block-size: 34rem; overflow: auto; background: theme.$background; &:focus-visible { outline: 2px solid theme.$focus; outline-offset: -2px; } }
+.pane-body img { display: block; block-size: auto; }
+.pane-body iframe { inline-size: 100%; block-size: 100%; border: 0; }
+.pad { padding: 0 $spacing-04; }
+.review-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: $spacing-04; padding: $spacing-04; background: theme.$layer-01; border: 1px solid theme.$border-subtle-01; border-block-start: 0; }
+@media (max-width: 66rem) { .doc-layout, .viewer { grid-template-columns: minmax(0, 1fr); } }

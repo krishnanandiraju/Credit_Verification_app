@@ -1,0 +1,38 @@
+{
+  "name": "cvp-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bank staff web app for the credit verification platform (IBM Carbon Web Components)",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "@carbon/icons": "^11.94.0",
+    "@carbon/styles": "^1.122.0",
+    "@carbon/web-components": "^2.70.0",
+    "@ibm/plex-mono": "^2.5.0",
+    "@ibm/plex-sans": "^2.0.0",
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.12",
+    "sass": "^1.109.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "dev": "vite",
+    "demo": "vite --mode demo",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "test:ui": "playwright test"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
+  }
+}
