@@ -31,6 +31,10 @@ capabilities: {drop: ["ALL"]}
   value: {{ .Values.database.url | quote }}
 - name: CVP_SECURITY_AUDIENCE
   value: {{ .Values.security.audience | quote }}
+{{- with .Values.security.selfServiceIssuer }}
+- name: CVP_SELF_SERVICE_ISSUER
+  value: {{ . | quote }}
+{{- end }}
 {{- range $i, $r := .Values.security.realms }}
 - name: CVP_SECURITY_REALMS_{{ $i }}_ISSUER
   value: {{ $r.issuer | quote }}

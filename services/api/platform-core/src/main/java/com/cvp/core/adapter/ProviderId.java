@@ -11,12 +11,17 @@ public enum ProviderId {
     /** Setu Account Aggregator gateway (FIU side), on the bank's own FIU registration. */
     AA_SETU(Kind.ACCOUNT_AGGREGATOR, false),
     BUREAU_SANDBOX(Kind.BUREAU, true),
+    CONSUMER_BUREAU_SANDBOX(Kind.CONSUMER_BUREAU, true),
     KYC_SANDBOX(Kind.KYC, true),
     AADHAAR_SANDBOX(Kind.AADHAAR, true),
     AA_SANDBOX(Kind.ACCOUNT_AGGREGATOR, true),
     SMS_SANDBOX(Kind.SMS, true);
 
-    public enum Kind { BUREAU, KYC, AADHAAR, ACCOUNT_AGGREGATOR, SMS }
+    public enum Kind {
+        BUREAU, KYC, AADHAAR, ACCOUNT_AGGREGATOR, SMS,
+        /** A person fetching their own report. Never usable in a bank's loan case. */
+        CONSUMER_BUREAU
+    }
 
     private final Kind kind;
     private final boolean synthetic;

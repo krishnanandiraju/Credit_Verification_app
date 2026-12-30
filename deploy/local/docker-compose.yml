@@ -56,6 +56,10 @@ services:
       # Tokens carry the browser-facing issuer; keys are fetched on the internal address.
       CVP_SECURITY_REALMS_0_ISSUER: http://localhost:8081/realms/sucb
       CVP_SECURITY_REALMS_0_JWKSETURI: http://keycloak:8081/realms/sucb/protocol/openid-connect/certs
+      CVP_SECURITY_REALMS_1_ISSUER: http://localhost:8081/realms/consumer
+      CVP_SECURITY_REALMS_1_JWKSETURI: http://keycloak:8081/realms/consumer/protocol/openid-connect/certs
+      # Borrower page: http://localhost:8080/my-report/
+      CVP_SELF_SERVICE_ISSUER: http://localhost:8081/realms/consumer
       # Dev-only key. The prod profile refuses to start without a KMS provider.
       CVP_PROVIDERS_SIMULATOR_URL: http://provider-simulator:9090
       CVP_DEV_MASTER_KEY: bG9jYWwtZGV2LW1hc3Rlci1rZXktMzItYnl0ZXMhISE=

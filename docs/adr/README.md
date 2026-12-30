@@ -12,3 +12,4 @@ One file per decision, `NNNN-short-title.md`, with Context, Decision, Consequenc
 | [0006](0006-keycloak-identity.md) | Identity: self-hosted Keycloak, realm per bank, MFA mandatory | Accepted (local); prod setup pending |
 | [0007](0007-first-bureau.md) | First real bureau: the pilot bank's own bureau; CIBIL stub meanwhile | Proposed |
 | [0008](0008-encrypted-provider-credentials.md) | Provider credentials encrypted in the database until a secret store is chosen | Proposed |
+| [0008](0008-own-credit-report.md) | Own credit report: separate consumer tenant, never shared with banks, deleted after six months | Proposed |
