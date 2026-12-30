@@ -5,6 +5,7 @@
 | Research | [research/coop-bank-verification-research.md](research/coop-bank-verification-research.md) | Market, customer needs, vendor pain points (copy of the project research doc, 27 Nov 2026) |
 | Prototype | [prototype/sahakar-verify.html](prototype/sahakar-verify.html) | Clickable single-file prototype, open in a browser |
 | Prototype | [prototype/screen-map.md](prototype/screen-map.md) | Navigation, flows, screen list, roles |
+| Screens | [ui/carbon-screens.md](ui/carbon-screens.md) | Bank staff screens, the endpoint each one uses, and missing endpoints |
 | Architecture | [architecture/01-tech-stack.md](architecture/01-tech-stack.md) | Stack proposal and decisions to confirm |
 | Architecture | [architecture/02-architecture.md](architecture/02-architecture.md) | Context, modules, tenancy, security, consent, audit, adapters |
 | Architecture | [architecture/03-deployment-plan.md](architecture/03-deployment-plan.md) | Environments, network, keys, CI/CD, VAPT, DR/BCP, go-live |

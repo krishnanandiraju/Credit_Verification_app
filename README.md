@@ -7,7 +7,7 @@ Working name: *Sahakar Verify* (placeholder). A multi-tenant verification platfo
 ## Repository layout (planned)
 
 ```
-apps/web/              React + TypeScript bank-staff app
+apps/web/              Bank staff app (IBM Carbon Web Components)
 apps/field-agent/      Android field agent app (phase 2)
 services/api/          Spring Boot modular monolith (core modules)
 services/api/adapters/ Bureau, KYC, Aadhaar, AA, SMS adapters + sandbox twins
@@ -17,7 +17,7 @@ ops/runbooks/          Incident, DR, key ceremony, onboarding runbooks
 docs/                  Research, prototype, architecture, compliance, ADRs
 ```
 
-Built so far: `services/api/` (see its [README](services/api/README.md)), `deploy/local/` (docker-compose), `.github/workflows/api-ci.yml`. Other folders come later.
+Built so far: `services/api/` (see its [README](services/api/README.md)), `apps/web/` (see its [README](apps/web/README.md)), `deploy/local/` (docker-compose), `.github/workflows/api-ci.yml`. Other folders come later.
 
 ## Real integrations
 

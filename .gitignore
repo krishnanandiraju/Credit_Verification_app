@@ -29,3 +29,5 @@ secrets/
 *.tfvars
 !*.tfvars.example
 .claude/settings.local.json
+test-results/
+playwright-report/

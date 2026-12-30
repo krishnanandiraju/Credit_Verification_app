@@ -1,0 +1,16 @@
+import "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-Regular.css";
+import "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-SemiBold.css";
+import "@ibm/plex-mono/fonts/split/woff2/IBMPlexMono-Regular.css";
+import "./styles.scss";
+import "./carbon";
+import "./components/data-table";
+import "./components/masked-value";
+import "./components/reason-modal";
+import "./views/approvals";
+import "./views/audit";
+import "./views/case";
+import "./views/checks";
+import "./views/documents";
+import "./views/verifications";
+import "./views/queue";
+import "./app";
