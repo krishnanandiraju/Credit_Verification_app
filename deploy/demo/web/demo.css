@@ -1,0 +1,30 @@
+:root { color-scheme: light; --ink: #16211d; --muted: #55635d; --line: #d5ddd9; --brand: #0b5d48; --bad: #a3271b; --warn: #7a4b00; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: #f5f8f6; }
+header { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; flex-wrap: wrap; padding: 1rem 1.5rem; background: #fff; border-bottom: 1px solid var(--line); }
+nav { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+a { color: var(--brand); }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 0; }
+main { max-width: 56rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+.banner { padding: .75rem 1rem; border: 1px solid #e3c98f; border-radius: 6px; background: #fdf6e6; }
+#steps { list-style: none; margin: 0; padding: 0; }
+.step { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; margin: 1rem 0; }
+.step.waiting { opacity: .55; }
+.step p { margin: .4rem 0; }
+.who { color: var(--muted); font-size: .9rem; }
+.actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: end; margin-top: .9rem; }
+button { font: inherit; font-weight: 600; padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+select { display: block; font: inherit; padding: .5rem; border: 1px solid #93a19b; border-radius: 6px; background: #fff; max-width: 100%; }
+label { font-weight: 600; font-size: .9rem; }
+:focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }
+.good { color: var(--brand); font-weight: 600; }
+.bad { color: var(--bad); font-weight: 600; }
+.warn { color: var(--warn); font-weight: 600; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin: .75rem 0; font-size: .95rem; }
+th, td { text-align: left; padding: .45rem .75rem .45rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+summary { cursor: pointer; color: var(--muted); font-size: .9rem; margin-top: .75rem; }
+pre { overflow-x: auto; max-height: 20rem; background: #f5f8f6; border: 1px solid var(--line); border-radius: 6px; padding: .75rem; font-size: .8rem; }

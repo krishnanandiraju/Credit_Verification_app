@@ -1,0 +1,66 @@
+# Click-through demo on one computer. Made-up data only, no real provider. Never deploy this.
+# Start with start-demo.cmd (Windows) or start-demo.sh. Paths are relative to deploy/local, the first compose file.
+#
+# Differences from the local dev stack: sign-in has no authenticator app and no forced password change,
+# and the demo page can sign in as each member of staff. Every port is open to this computer only.
+name: cvp-demo
+services:
+  demo-realms:
+    image: node:22-alpine
+    command: ["node", "/demo/make-realms.mjs", "/realms", "/out"]
+    volumes:
+      - ../demo:/demo:ro
+      - ./keycloak:/realms:ro
+      - demo-realms:/out
+
+  demo-cert:
+    image: eclipse-temurin:21-jre # has openssl, and the app's own image uses it too
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        cd /out && [ -s signing-certificate.pem ] && [ -s signing-key.pem ] && exit 0
+        openssl req -x509 -newkey rsa:2048 -nodes -keyout signing-key.pem -out signing-certificate.pem -days 90 -subj "/CN=Demo Bank (synthetic)"
+        chmod 644 signing-certificate.pem signing-key.pem
+    volumes: ["./demo:/out"]
+
+  postgres:
+    ports: !override ["127.0.0.1:5432:5432"]
+
+  keycloak:
+    depends_on:
+      demo-realms: { condition: service_completed_successfully }
+    volumes: !override ["demo-realms:/opt/keycloak/data/import:ro"]
+    ports: !override ["127.0.0.1:8081:8081"]
+
+  provider-simulator:
+    depends_on:
+      demo-cert: { condition: service_completed_successfully }
+    volumes: !override ["./demo:/demo:ro"]
+    ports: !override ["127.0.0.1:9090:9090"]
+
+  api:
+    ports: !override ["127.0.0.1:8080:8080"]
+
+  demo-seed:
+    image: postgres:16-alpine
+    environment: { PGPASSWORD: local_owner_pw }
+    entrypoint: ["sh", "-c"]
+    # Repeats until the API has created the tables.
+    command: ["until psql -q -v ON_ERROR_STOP=1 -h postgres -U cvp_owner -d cvp -f /seed.sql; do sleep 3; done"]
+    volumes: ["./seed-dev-tenant.sql:/seed.sql:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  demo-page:
+    image: node:22-alpine
+    command: ["node", "/demo/web/server.mjs"]
+    volumes: ["../demo:/demo:ro"]
+    environment:
+      API_URL: http://api:8080
+      # The host name is fixed so tokens carry the issuer the API trusts.
+      TOKEN_URL: http://keycloak:8081/realms/sucb/protocol/openid-connect/token
+    ports: ["127.0.0.1:8090:8090"]
+    init: true
+
+volumes:
+  demo-realms:
