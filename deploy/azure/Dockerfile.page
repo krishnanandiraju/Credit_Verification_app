@@ -1,0 +1,15 @@
+# Bank staff screens at / and the 8-step page at /walkthrough. Build context: the repository root (tracked files only).
+FROM public.ecr.aws/docker/library/node:22-alpine AS screens
+WORKDIR /src
+COPY apps/web/package.json apps/web/package-lock.json apps/web/.npmrc ./
+RUN npm ci
+COPY apps/web .
+# Demo mode includes the sample data; `npm run build` leaves it out.
+RUN npx vite build --mode demo
+
+FROM public.ecr.aws/docker/library/node:22-alpine
+COPY deploy/demo/web /demo/web
+COPY --from=screens /src/dist /demo/web/dist
+USER node
+EXPOSE 8090
+CMD ["node", "/demo/web/server.mjs"]

@@ -1,0 +1,17 @@
+# Same as services/api/Dockerfile.simulator, plus a throwaway demo certificate. Build context: services/api
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /src
+COPY . .
+RUN sh ./gradlew :tools:provider-simulator:installDist --no-daemon -q
+# Only the certificate is kept; the key is thrown away with this stage.
+RUN mkdir /demo && openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/key.pem -out /demo/signing-certificate.pem \
+    -days 365 -subj "/CN=Demo Bank (synthetic)" && chmod 644 /demo/signing-certificate.pem
+
+FROM eclipse-temurin:21-jre
+RUN useradd --system --uid 10001 cvp
+COPY --from=build /src/tools/provider-simulator/build/install/provider-simulator /app
+COPY --from=build /demo /demo
+ENV PROTEAN_CERT_FILE=/demo/signing-certificate.pem
+USER 10001
+EXPOSE 9090
+ENTRYPOINT ["/app/bin/provider-simulator"]

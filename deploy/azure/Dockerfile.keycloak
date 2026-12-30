@@ -1,0 +1,9 @@
+# Demo sign-in server with the demo realms baked in. Build context: deploy/
+FROM public.ecr.aws/docker/library/node:22-alpine AS realms
+COPY demo/make-realms.mjs /demo/
+COPY local/keycloak /realms
+RUN mkdir /out && node /demo/make-realms.mjs /realms /out
+
+FROM quay.io/keycloak/keycloak:26.0.7
+COPY --from=realms /out /opt/keycloak/data/import
+CMD ["start-dev", "--import-realm", "--http-port=8081", "--hostname=http://localhost:8081"]

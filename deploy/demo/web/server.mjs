@@ -1,11 +1,35 @@
 // Demo page server. Signs in as the demo staff and passes the page's calls to the real API.
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 const { API_URL, TOKEN_URL } = process.env;
+// Set only when the page is on a public address (deploy/azure). The page can act as bank admin, so it then needs a password.
+const { PUBLIC_HOST, DEMO_USER, DEMO_PASSWORD } = process.env;
+if (PUBLIC_HOST && !(DEMO_USER && DEMO_PASSWORD)) throw new Error("PUBLIC_HOST needs DEMO_USER and DEMO_PASSWORD");
+const sha = (s) => createHash("sha256").update(s).digest();
+const LOGIN = DEMO_PASSWORD && sha("Basic " + Buffer.from(`${DEMO_USER}:${DEMO_PASSWORD}`).toString("base64"));
 const STAFF = ["admin1", "admin2", "officer1", "sanction1", "auditor1"];
 const PASSWORD = "Local-Dev-Only-1!"; // the seeded demo password, also in the local realm file
-const FILES = { "/": ["index.html", "text/html"], "/demo.js": ["demo.js", "text/javascript"], "/demo.css": ["demo.css", "text/css"] };
+const FILES = { "/walkthrough": ["index.html", "text/html"], "/demo.js": ["demo.js", "text/javascript"], "/demo.css": ["demo.css", "text/css"] };
+const PAGE_CSP = "default-src 'self'; frame-ancestors 'none'";
+
+// Bank staff screens (apps/web, sample data only), built into dist/ by deploy/azure/Dockerfile.page.
+// Only files found here at startup are served, so no request path can reach anything else.
+const DIST = new URL("dist/", import.meta.url);
+const SCREENS_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob: data:; frame-ancestors 'none'";
+const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", txt: "text/plain; charset=utf-8", woff2: "font/woff2" };
+const screens = new Map();
+for (const f of await readdir(DIST, { recursive: true, withFileTypes: true }).catch(() => [])) {
+  const type = TYPES[f.name.split(".").pop()];
+  if (!f.isFile() || !type) continue;
+  const file = pathToFileURL(join(f.parentPath, f.name));
+  const path = file.href.slice(DIST.href.length);
+  screens.set(path === "index.html" ? "/" : "/" + path, { file, type });
+}
+if (!screens.has("/")) FILES["/"] = FILES["/walkthrough"]; // no build here: keep the 8-step page as the start page
 const tokens = new Map();
 
 async function token(user) {
@@ -37,12 +61,25 @@ function json(res, status, value) {
 }
 
 async function handle(req, res) {
+  if (LOGIN && !timingSafeEqual(sha(req.headers.authorization ?? ""), LOGIN)) {
+    res.setHeader("WWW-Authenticate", 'Basic realm="Demo", charset="UTF-8"');
+    return json(res, 401, {});
+  }
   // Only this page may use the demo sign-ins: refuse other host names and other sites' requests.
-  if (!/^(localhost|127\.0\.0\.1):8090$/.test(req.headers.host ?? "")) return json(res, 403, {});
+  const host = req.headers.host ?? "";
+  if (!/^(localhost|127\.0\.0\.1):8090$/.test(host) && !(PUBLIC_HOST && host === PUBLIC_HOST)) return json(res, 403, {});
+  const screen = req.method === "GET" && screens.get(req.url.split("?")[0]);
+  if (screen) {
+    const cache = req.url.startsWith("/assets/") ? "private, max-age=31536000, immutable" : "no-cache";
+    res.writeHead(200, { "Content-Type": screen.type, "Content-Security-Policy": SCREENS_CSP, "X-Content-Type-Options": "nosniff", "Cache-Control": cache });
+    return res.end(await readFile(screen.file));
+  }
   if (req.method === "GET" && FILES[req.url]) {
     const [name, type] = FILES[req.url];
-    res.writeHead(200, { "Content-Type": type + "; charset=utf-8", "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'" });
-    return res.end(await readFile(new URL(name, import.meta.url)));
+    res.writeHead(200, { "Content-Type": type + "; charset=utf-8", "Content-Security-Policy": PAGE_CSP, "X-Content-Type-Options": "nosniff" });
+    const file = await readFile(new URL(name, import.meta.url));
+    // The header links need sign-in addresses that exist only on a local computer.
+    return res.end(PUBLIC_HOST && name === "index.html" ? file.toString().replace(/<nav>[\s\S]*?<\/nav>/, "") : file);
   }
   if (req.method === "GET" && req.url === "/ready") {
     try {
