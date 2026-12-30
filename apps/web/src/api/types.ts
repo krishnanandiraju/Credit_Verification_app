@@ -41,6 +41,31 @@ export interface CaseDetail {
   reference?: string;
   amount?: number | null;
   branch?: string;
+  details?: [string, string][];
+}
+
+/** Work done by people: visits, calls, desk checks, advocates and valuers. Follows the design in docs PR #3; no endpoint yet. */
+export type VerificationStatus = "REQUESTED" | "ALLOCATED" | "SUBMITTED" | "COMPLETED" | "CANCELLED";
+export type VerificationOutcome = "POSITIVE" | "NEGATIVE" | "REFER" | "UNABLE_TO_VERIFY";
+export interface Finding { item: string; application: string; report: string; match: boolean }
+export interface Verification {
+  id: string;
+  caseId: string;
+  reference: string;
+  applicantName: string;
+  product: string;
+  type: string;
+  label: string;
+  mode: string;
+  assignee: string;
+  dueAt: string;
+  status: VerificationStatus;
+  /** Null until the report arrives. */
+  findings: Finding[] | null;
+  outcome: VerificationOutcome | null;
+  reason: string | null;
+  completedBy: string | null;
+  completedAt: string | null;
 }
 
 /** Applicant with identifiers already masked. Full values never enter component state until revealed. */
@@ -129,6 +154,8 @@ export interface Api {
   listDocuments(caseId: string): Promise<CaseDocument[]>;
   uploadDocument(caseId: string, type: string, file: File): Promise<void>;
   reviewDocument(caseId: string, documentId: string, status: DocumentStatus, reason: string): Promise<void>;
+  listVerifications(caseId?: string): Promise<Verification[]>;
+  completeVerification(id: string, outcome: VerificationOutcome, reason: string): Promise<void>;
   listAudit(caseId?: string): Promise<AuditEntry[]>;
   verifyAudit(): Promise<AuditVerification>;
 }

@@ -66,6 +66,8 @@ export const liveApi: Api = {
   listDocuments: missing("GET /api/v1/cases/{id}/documents"),
   uploadDocument: missing("POST /api/v1/cases/{id}/documents"),
   reviewDocument: missing("POST /api/v1/documents/{id}/review"),
+  listVerifications: missing("GET /api/v1/verifications"),
+  completeVerification: missing("POST /api/v1/verifications/{id}/complete"),
   listAudit: missing("GET /api/v1/audit/events"),
   verifyAudit: () => call<AuditVerification>("GET", "/audit/verify"),
 };

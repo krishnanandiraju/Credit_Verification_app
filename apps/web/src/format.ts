@@ -49,5 +49,5 @@ export function person(userId: string): string {
 export function humanise(code: string): string {
   const s = code.replaceAll("_", " ").toLowerCase();
   return (s.charAt(0).toUpperCase() + s.slice(1))
-    .replace(/\bkyc\b/gi, "KYC").replace(/\baadhaar\b/gi, "Aadhaar").replace(/\bpan\b/gi, "PAN").replace(/\bdpd\b/gi, "DPD").replace(/\bpii\b/gi, "PII");
+    .replace(/\bkyc\b/gi, "KYC").replace(/\baadhaar\b/gi, "Aadhaar").replace(/\bpan\b/gi, "PAN").replace(/\bgst\b/gi, "GST").replace(/\bdpd\b/gi, "DPD").replace(/\brc\b/gi, "RC").replace(/\bpii\b/gi, "PII");
 }

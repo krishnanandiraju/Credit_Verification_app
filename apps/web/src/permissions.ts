@@ -10,6 +10,7 @@ export const can = {
   readCases: (r: readonly string[]) => has(r, "credit_officer", "sanction_authority", "auditor", "verification_ops"),
   revealPii: (r: readonly string[]) => has(r, "credit_officer", "sanction_authority", "verification_ops"),
   reviewDocuments: (r: readonly string[]) => has(r, "credit_officer", "verification_ops"),
+  completeVerification: (r: readonly string[]) => has(r, "verification_ops"),
   runChecks: (r: readonly string[]) => has(r, "credit_officer"),
   proposeDecision: (r: readonly string[]) => has(r, "credit_officer"),
   viewApprovals: (r: readonly string[]) => has(r, "sanction_authority", "bank_admin", "auditor"),

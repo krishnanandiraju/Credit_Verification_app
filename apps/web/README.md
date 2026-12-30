@@ -12,6 +12,8 @@ npm run build      # type check and production build in dist/
 ```
 
 - **Sample data** (`src/api/demo.ts`) is loaded only in demo mode and is left out of `npm run build`. CI checks this. It has a "View sample data as" list for trying each role.
+- The sample data has one made-up application for each loan type (personal, business, housing, vehicle, education), each at a different stage. "Walk through a loan" opens the right screen as the right person at each step, and "Start over" resets the data.
+- **Field and desk checks** (visits, employer, title search, valuation and so on) exist only as screens with sample data. The API has no endpoint for them, and the sample recommendation that uses them is not the real engine's rule.
 - **Live** calls `/api/v1` through the Vite proxy. A screen whose endpoint does not exist says which one is missing; it never shows sample data. Tokens are kept in memory only, so a page reload asks to sign in again.
 - **Install scripts are off** (`.npmrc`). Carbon and Plex packages run IBM usage telemetry on install; this stops it.
 - **Themes**: `g10` by default, `g100` from the header button. The choice is kept in the browser.

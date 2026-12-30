@@ -11,5 +11,6 @@ import "./views/audit";
 import "./views/case";
 import "./views/checks";
 import "./views/documents";
+import "./views/verifications";
 import "./views/queue";
 import "./app";

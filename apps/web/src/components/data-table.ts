@@ -28,6 +28,8 @@ export class CvpDataTable<T = unknown> extends LitElement {
   @property({ attribute: false }) batchActions: TemplateResult | null = null;
   @property() label = "";
   @property() searchLabel = "Search";
+  /** Short fixed lists: no search and no paging. */
+  @property({ type: Boolean }) compact = false;
   @property() emptyText = "Nothing to show.";
   @state() private search = "";
   @state() private sortKey = "";
@@ -99,7 +101,7 @@ export class CvpDataTable<T = unknown> extends LitElement {
     const selectable = this.batchActions !== null;
     const count = this.selected.size;
     // The toolbar sits beside the table, not in its slot: search and buttons are not valid children of role="table".
-    return html`<cds-table-toolbar size="sm">
+    return html`${this.compact ? nothing : html`<cds-table-toolbar size="sm">
           ${selectable ? html`<cds-table-batch-actions size="sm" .active=${count > 0} .selectedRowsCount=${count} ?inert=${count === 0}
             @cds-table-batch-actions-cancel-clicked=${(e: Event) => { e.stopPropagation(); this.select(new Set()); }}>
             ${this.batchActions}
@@ -108,7 +110,7 @@ export class CvpDataTable<T = unknown> extends LitElement {
             <cds-table-toolbar-search persistent close-button-label-text="Clear search" size="sm" label-text=${this.searchLabel} placeholder=${this.searchLabel}
               @cds-search-input=${(e: CustomEvent) => { e.stopPropagation(); this.search = e.detail.value ?? ""; this.page = 1; }}></cds-table-toolbar-search>
           </cds-table-toolbar-content>
-        </cds-table-toolbar>
+        </cds-table-toolbar>`}
       <div class="table-scroll">
       <cds-table size="sm" aria-label=${this.label}>
         <cds-table-head @cds-table-header-cell-sort=${this.onSort}>
@@ -131,10 +133,10 @@ export class CvpDataTable<T = unknown> extends LitElement {
       </cds-table></div>
       ${visible.length ? nothing : html`<p class="empty">${this.search ? "No rows match your search." : this.emptyText}</p>`}
       <p class="vh" role="status">${all.length} rows</p>
-      <cds-pagination size="sm" .page=${page} .pageSize=${this.pageSize} .totalItems=${all.length} items-per-page-text="Rows per page"
+      ${this.compact ? nothing : html`<cds-pagination size="sm" .page=${page} .pageSize=${this.pageSize} .totalItems=${all.length} items-per-page-text="Rows per page"
         @cds-pagination-changed-current=${(e: CustomEvent) => { this.page = e.detail.page; }}
         @cds-page-sizes-select-changed=${(e: CustomEvent) => { this.pageSize = e.detail.pageSize; this.page = 1; }}>
         ${[10, 20, 50].map((n) => html`<cds-select-item value=${n}>${n}</cds-select-item>`)}
-      </cds-pagination>`;
+      </cds-pagination>`}`;
   }
 }

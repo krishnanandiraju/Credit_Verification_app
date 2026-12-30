@@ -6,6 +6,8 @@ const SCREENS: [string, string, string][] = [
   ["profile", "officer1", `#/cases/${caseId(0)}/profile`],
   ["documents", "officer1", `#/cases/${caseId(0)}/documents`],
   ["credit checks", "officer1", `#/cases/${caseId(0)}/checks`],
+  ["field and desk checks", "verifier1", `#/cases/${caseId(101)}/verifications`],
+  ["worklist", "verifier1", "#/verifications"],
   ["approvals", "sanction1", "#/approvals"],
   ["audit trail", "auditor1", "#/audit"],
 ];

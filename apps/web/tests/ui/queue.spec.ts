@@ -7,7 +7,7 @@ const choose = (page: Page, label: string, value: string) => page.getByRole("com
 
 test("searches across every page, not only the visible one", async ({ page }) => {
   await openAs(page, "officer1", "#/queue");
-  await expect(total(page)).toHaveText("54 rows");
+  await expect(total(page)).toHaveText("59 rows");
   await expect(rows(page)).toHaveCount(20);
   await page.getByRole("searchbox", { name: "Search applications" }).fill("LN-2026-1090");
   await expect(rows(page)).toHaveCount(1);
@@ -19,11 +19,11 @@ test("searches across every page, not only the visible one", async ({ page }) =>
 test("filters by status and product together", async ({ page }) => {
   await openAs(page, "officer1", "#/queue");
   await choose(page, "Status", "PENDING_APPROVAL");
-  await expect(total(page)).toHaveText("12 rows");
-  await choose(page, "Product", "GOLD_LOAN");
+  await expect(total(page)).toHaveText("13 rows");
+  await choose(page, "Product", "EDUCATION_LOAN");
   const texts = await rows(page).allInnerTexts();
   expect(texts.length).toBeGreaterThan(0);
-  for (const t of texts) expect(t).toMatch(/Gold loan[\s\S]*Pending approval/);
+  for (const t of texts) expect(t).toMatch(/Education loan[\s\S]*Pending approval/);
 });
 
 test("sorts amounts as numbers over the whole list", async ({ page }) => {
@@ -37,13 +37,13 @@ test("sorts amounts as numbers over the whole list", async ({ page }) => {
     await expect(page.locator("cds-pagination")).toContainText(`${i * 20 + 1}–`);
     all.push(...(await amounts()));
   }
-  expect(all).toHaveLength(54);
+  expect(all).toHaveLength(59);
   expect(all).toEqual([...all].sort((a, b) => a - b));
 });
 
 test("shows Indian number grouping", async ({ page }) => {
   await openAs(page, "officer1", "#/queue");
-  await expect(rows(page).first()).toContainText("₹34,50,000");
+  await expect(rows(page).first()).toContainText("₹4,50,000");
 });
 
 test("assigns selected applications in one action", async ({ page }) => {
@@ -78,9 +78,9 @@ test("an application opens with the keyboard alone", async ({ page }) => {
   await expect(rows(page)).toHaveCount(20);
   await page.getByRole("searchbox", { name: "Search applications" }).focus();
   const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
-  for (let i = 0; i < 25 && (await focused()) !== "LN-2026-1042"; i++) await page.keyboard.press("Tab");
-  expect(await focused()).toBe("LN-2026-1042");
+  for (let i = 0; i < 25 && (await focused()) !== "LN-2026-1101"; i++) await page.keyboard.press("Tab");
+  expect(await focused()).toBe("LN-2026-1101");
   await page.keyboard.press("Enter");
-  await expect(page.locator("main h1")).toHaveText("Asha Kulkarni");
+  await expect(page.locator("main h1")).toHaveText("Kiran Wagh");
   await expect(page.locator("main h1")).toBeFocused();
 });

@@ -8,7 +8,7 @@ import { statusTag } from "../components/status-tag";
 import { aadhaar, date, dateTime, humanise, inr, NONE } from "../format";
 import { can } from "../permissions";
 
-const TYPES = ["PAN_CARD", "MASKED_AADHAAR", "SALARY_SLIP", "BANK_STATEMENT", "PROPERTY_PAPER", "OTHER"];
+const TYPES = ["PAN_CARD", "MASKED_AADHAAR", "SALARY_SLIP", "BANK_STATEMENT", "GST_RETURN", "PROPERTY_PAPER", "RC_BOOK", "VEHICLE_INSURANCE", "VALUATION_CERTIFICATE", "ADMISSION_LETTER", "FEE_STRUCTURE", "MARKSHEET", "OTHER"];
 const ACCEPT = ".pdf,.jpg,.jpeg,.png";
 const MIMES = ["application/pdf", "image/jpeg", "image/png"];
 const MAX_BYTES = 5 * 1024 * 1024;

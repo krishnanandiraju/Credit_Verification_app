@@ -40,3 +40,13 @@ All paths start with `/api/v1`.
 - Aadhaar shows only the last 4 digits. The full number is never stored (ADR-0005), so no role can reveal it.
 - Rejecting an approval request returns the case to the officer. It does not reject the loan. A loan is rejected when the officer proposes "Reject" and the sanction authority approves that.
 - A bureau pull asks for confirmation first, because it is a hard enquiry.
+
+## Field and desk checks (sample data only)
+Screens for the third-party checks in section 3 of the loan lifecycle PDF, following the design in docs PR #3. Not built in the API:
+
+| Screen action | Endpoint needed |
+| --- | --- |
+| List checks for the bank or one case | `GET /api/v1/verifications?caseId=` |
+| Record a result with a reason | `POST /api/v1/verifications/{id}/complete` |
+
+Also missing: allocating checks to agencies, visit photos and location, the field agent's own app, and feeding results into the recommendation. "Record signed consent" is a sample-data action too; the API has a consent endpoint, but this screen does not call it yet.

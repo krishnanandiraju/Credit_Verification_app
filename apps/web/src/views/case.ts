@@ -1,15 +1,15 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { api, type Approval, type CaseDetail, type MaskedApplicant, type Outcome, type Recommendation, type Session } from "../api";
+import { api, demoControls, type Approval, type CaseDetail, type MaskedApplicant, type Outcome, type Recommendation, type Session } from "../api";
 import { keyFacts } from "../components/key-facts";
 import { loanStages } from "../components/loan-stages";
-import { errorNotice } from "../components/notice";
+import { errorNotice, toast } from "../components/notice";
 import { statusTag } from "../components/status-tag";
 import { askApproval, askDecision, expired } from "../decisions";
 import { aadhaar, date, dateTime, humanise, inr, NONE, person } from "../format";
 import { can } from "../permissions";
 
-export const TABS = { profile: "Profile", documents: "Documents", checks: "Credit checks", audit: "Audit trail" } as const;
+export const TABS = { profile: "Profile", documents: "Documents", verifications: "Field and desk checks", checks: "Credit checks", audit: "Audit trail" } as const;
 export type TabName = keyof typeof TABS;
 
 @customElement("cvp-case")
@@ -17,6 +17,8 @@ export class CaseView extends LitElement {
   @property({ attribute: false }) session!: Session;
   @property() caseId = "";
   @property() tab: TabName = "profile";
+  /** Opens one verification directly. */
+  @property() item = "";
   @state() private case: CaseDetail | null = null;
   @state() private applicant: MaskedApplicant | null = null;
   @state() private rec: Recommendation | null = null;
@@ -40,9 +42,21 @@ export class CaseView extends LitElement {
     }
   };
 
+  private readonly consent = async () => {
+    try {
+      await demoControls!.recordConsent(this.caseId);
+      toast("Consent recorded", "Checks can start.");
+      await this.load();
+    } catch (e) { this.error = e; }
+  };
   /** What this person can do about the decision right now. */
   private decisionPanel(c: CaseDetail) {
     const roles = this.session.roles;
+    if (demoControls && c.status === "AWAITING_CONSENT" && can.runChecks(roles)) {
+      return html`<section class="panel head" aria-label="Consent"><div><h2>Consent needed</h2>
+        <p>No check can start until the applicant agrees to identity, credit bureau, income and field checks.</p></div>
+        <cds-button size="sm" @click=${this.consent}>Record signed consent</cds-button></section>`;
+    }
     if (this.rec) {
       const rec = this.rec;
       const button = (o: Outcome, label: string, kind: string) => html`<cds-button size="sm" kind=${kind} @click=${() => askDecision(c, rec, o, this.load)}>${label}</cds-button>`;
@@ -74,11 +88,12 @@ export class CaseView extends LitElement {
       <section class="panel"><h2>Application</h2>${keyFacts("Application", [
         ["Reference", c.reference ?? c.id], ["Product", humanise(c.product)], ["Amount", c.amount === undefined ? "Not recorded by the server yet" : inr(c.amount)],
         ["Branch", c.branch ?? NONE], ["Opened", dateTime(c.createdAt)], ["Status", statusTag(c.status)],
-        ["Checks complete", `${c.checks.filter((k) => k.status === "SUCCEEDED").length} of ${c.checks.length}`]])}</section></div>`;
+        ["Credit checks complete", `${c.checks.filter((k) => k.status === "SUCCEEDED").length} of ${c.checks.length}`], ...(c.details ?? [])])}</section></div>`;
   }
   private panel(c: CaseDetail, a: MaskedApplicant) {
     switch (this.tab) {
       case "documents": return html`<cvp-documents .session=${this.session} .case=${c} .applicant=${a}></cvp-documents>`;
+      case "verifications": return html`<cvp-verifications .session=${this.session} .case=${c} item=${this.item} @cvp-changed=${this.load}></cvp-verifications>`;
       case "checks": return html`<cvp-checks .session=${this.session} .case=${c} @cvp-changed=${this.load}></cvp-checks>`;
       case "audit": return html`<cvp-audit .session=${this.session} caseId=${this.caseId}></cvp-audit>`;
       default: return this.profile(c, a);

@@ -8,12 +8,14 @@ import { DEMO, demoControls, type Session, start } from "./api";
 import { signIn, signOut } from "./auth";
 import { icon } from "./carbon";
 import { can, roleLabel } from "./permissions";
+import { recall, remember } from "./storage";
 import { TABS, type TabName } from "./views/case";
 
 type Theme = "g10" | "g100";
 interface Toast { id: number; title: string; subtitle: string }
 const PAGES = [
   { path: "queue", label: "Application queue", allowed: can.readCases },
+  { path: "verifications", label: "Field and desk checks", allowed: can.readCases },
   { path: "approvals", label: "Approvals", allowed: can.viewApprovals },
   { path: "audit", label: "Audit trail", allowed: can.viewAuditLog },
 ];
@@ -24,7 +26,9 @@ export class App extends LitElement {
   @state() private started = false;
   @state() private failure = "";
   @state() private route = location.hash;
-  @state() private theme: Theme = localStorage.getItem("theme") === "g100" ? "g100" : "g10";
+  @state() private theme: Theme = recall("theme") === "g100" ? "g100" : "g10";
+  /** Goes up when the sample data is reset, so open screens load it again. */
+  @state() private run = 0;
   @state() private toasts: Toast[] = [];
   private nextToast = 1;
 
@@ -54,20 +58,31 @@ export class App extends LitElement {
   private toggleTheme() {
     this.theme = this.theme === "g10" ? "g100" : "g10";
     document.documentElement.dataset.theme = this.theme;
-    localStorage.setItem("theme", this.theme);
+    remember("theme", this.theme);
   }
   private switchUser(username: string) {
-    sessionStorage.setItem("demo-user", username);
+    remember("demo-user", username, true);
     this.session = demoControls!.use(username);
   }
+  private startOver() {
+    demoControls!.reset();
+    this.run += 1;
+    this.switchUser("officer1");
+    location.hash = "#/queue";
+  }
+  private guideTo(step: { user: string; hash: string }) {
+    this.switchUser(step.user);
+    location.hash = step.hash;
+  }
   private view(s: Session) {
-    const [, page = "", id = "", tab = ""] = this.route.split("/");
+    const [, page = "", id = "", tab = "", item = ""] = this.route.split("/");
     const allowed = PAGES.filter((p) => p.allowed(s.roles));
     if (page === "cases" && id && can.readCases(s.roles)) {
-      return keyed(id, html`<cvp-case .session=${s} caseId=${decodeURIComponent(id)} tab=${(tab in TABS ? tab : "profile") as TabName}></cvp-case>`);
+      return keyed(id, html`<cvp-case .session=${s} caseId=${decodeURIComponent(id)} tab=${(tab in TABS ? tab : "profile") as TabName} item=${item}></cvp-case>`);
     }
     switch ((allowed.find((p) => p.path === page) ?? allowed[0])?.path) {
       case "queue": return html`<cvp-queue .session=${s}></cvp-queue>`;
+      case "verifications": return html`<cvp-worklist .session=${s}></cvp-worklist>`;
       case "approvals": return html`<cvp-approvals .session=${s}></cvp-approvals>`;
       case "audit": return html`<cvp-audit .session=${s}></cvp-audit>`;
       default: return html`<h1 tabindex="-1">No access</h1><p>Your role has no screens here. Ask your bank admin.</p>`;
@@ -93,9 +108,9 @@ export class App extends LitElement {
         ${PAGES.filter((p) => p.allowed(s.roles)).map((p) => html`<cds-side-nav-link href="#/${p.path}" ?active=${p.path === this.activePage}>${p.label}</cds-side-nav-link>`)}
       </cds-side-nav-items></cds-side-nav>` : nothing}
       <div class="shell"><main id="main" class="page" tabindex="-1">
-        ${demoControls && s ? html`<div class="filters demo-user"><cds-select size="sm" label-text="View sample data as" .value=${s.username} @cds-select-selected=${(e: CustomEvent) => this.switchUser(e.detail.value)}>
+        ${demoControls && s ? html`<cvp-demo-guide @cvp-guide-step=${(e: CustomEvent) => this.guideTo(e.detail)} @cvp-guide-reset=${this.startOver}></cvp-demo-guide><div class="filters demo-user"><cds-select size="sm" label-text="View sample data as" .value=${s.username} @cds-select-selected=${(e: CustomEvent) => this.switchUser(e.detail.value)}>
           ${demoControls.users.map((u) => html`<cds-select-item value=${u.username}>${u.username}, ${roleLabel([u.role])}</cds-select-item>`)}</cds-select></div>` : nothing}
-        ${!this.started ? html`<cds-inline-loading>Starting</cds-inline-loading>` : s ? keyed(s.userId, this.view(s)) : html`<h1 tabindex="-1">Sign in</h1>
+        ${!this.started ? html`<cds-inline-loading>Starting</cds-inline-loading>` : s ? keyed(`${s.userId}${this.run}`, this.view(s)) : html`<h1 tabindex="-1">Sign in</h1>
           <p class="sub">Use your bank staff account.</p>${this.failure ? html`<cds-inline-notification kind="error" low-contrast open hide-close-button title="Sign-in failed." subtitle=${this.failure}></cds-inline-notification>` : nothing}
           <cds-button @click=${() => signIn()}>Sign in</cds-button>`}
       </main></div>
